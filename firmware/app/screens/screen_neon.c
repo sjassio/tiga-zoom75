@@ -978,7 +978,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         int has_msg = msg[0] != 0;
         /* centred and a touch low; with a message line the clock moves up */
         int ty = y0 + (H - f->line_height) / 2
-               + (has_msg ? -(H * 11) / 100 : (H * 2) / 100);
+               + (has_msg ? -(H * 5) / 100 : (H * 2) / 100);
         GfxDrawText(fb, f, tx, ty, buf, col);
         if (ampm)                            /* small, sitting on the digits' baseline */
             GfxDrawText(fb, af, tx + tw + 6, ty + f->baseline - af->baseline, ampm, col);
@@ -990,7 +990,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
             int mw = GfxTextWidth(mf, msg);
             int mx = x0 + (W - mw) / 2;
             if (mx < x0 + 2) mx = x0 + 2;
-            int my = y0 + H - mf->line_height - 26;   /* above the bottom row */
+            int my = y0 + H - mf->line_height - 28;   /* above the bottom row */
             GfxDrawText(fb, mf, mx, my, msg, ink);
         }
     }
@@ -1102,10 +1102,15 @@ static int neon_tick(void *data)
     key ^= (s_focus == FOCUS_RUN || s_focus == FOCUS_PAUSE)
            ? ((focus_left_ms() + 59999u) / 60000u + 1u) * 2654435761u : 0u;
     if (key != s->redraw_key) { s->redraw_key = key; return 1; }
-    /* today's key count, bottom right: at most once a second, so typing does
-     * not keep the whole page redrawing */
+    /* Today's key count, bottom right. With the type screen on the clock
+     * page, the letter covers the page while typing and the page is redrawn
+     * (with the new count) when the last letter has faded, so nothing else is
+     * needed (a once-a-second catch-up covers keys that show no letter). With
+     * it off, the count follows every key; presses within 100 ms are taken
+     * together so a fast burst does not queue up frames. */
     static u32 s_count_shown, s_count_ms;
-    if (g_stats.today != s_count_shown && now - s_count_ms >= 1000u) {
+    u32 gap = g_type_echo == 0u ? 100u : 1000u;
+    if (g_stats.today != s_count_shown && now - s_count_ms >= gap) {
         s_count_shown = g_stats.today; s_count_ms = now;
         return 1;
     }

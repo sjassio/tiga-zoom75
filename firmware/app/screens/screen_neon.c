@@ -627,8 +627,8 @@ static void text_center(GfxFb *fb, const GfxFont *f, int x0, int W, int y,
     GfxDrawText(fb, f, x0 + (W - GfxTextWidth(f, t)) / 2, y, t, c);
 }
 
-/* Caps Lock / Fn badges, bottom right of the clock page (and the connection,
- * bottom left). The keyboard reports both in its status
+/* Caps Lock / Fn badges, bottom centre of the clock page (the connection is
+ * bottom left, today's key count bottom right). The keyboard reports both in its status
  * message (about every 2 s, and on change); layer 2 is the Fn layer. */
 static u8 badge_state(void)
 {
@@ -693,7 +693,7 @@ static void draw_badges(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, G
     if (b & 2u) lab[n++] = "FN";
     int pad = 5, gap = 6, total = 0;
     for (int i = 0; i < n; i++) total += GfxTextWidth(f, lab[i]) + 2 * pad + (i ? gap : 0);
-    int x = x0 + W - CLK_SIDE - total;
+    int x = x0 + (W - total) / 2;
     int y = y0 + H - f->line_height - 8;
     for (int i = 0; i < n; i++) {
         int w = GfxTextWidth(f, lab[i]) + 2 * pad;
@@ -978,7 +978,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         int has_msg = msg[0] != 0;
         /* centred and a touch low; with a message line the clock moves up */
         int ty = y0 + (H - f->line_height) / 2
-               + (has_msg ? -(H * 5) / 100 : (H * 6) / 100);
+               + (has_msg ? -(H * 11) / 100 : (H * 2) / 100);
         GfxDrawText(fb, f, tx, ty, buf, col);
         if (ampm)                            /* small, sitting on the digits' baseline */
             GfxDrawText(fb, af, tx + tw + 6, ty + f->baseline - af->baseline, ampm, col);
@@ -990,12 +990,21 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
             int mw = GfxTextWidth(mf, msg);
             int mx = x0 + (W - mw) / 2;
             if (mx < x0 + 2) mx = x0 + 2;
-            int my = y0 + H - mf->line_height - 10;
+            int my = y0 + H - mf->line_height - 26;   /* above the bottom row */
             GfxDrawText(fb, mf, mx, my, msg, ink);
         }
     }
     draw_badges(fb, x0, y0, W, H, ink, bg);
     draw_conn(fb, x0, y0, H, ink);
+    {   /* today's key count, bottom right */
+        const GfxFont *f = &font_montserrat_14;
+        char t[24]; int n = fmt_num(t, g_stats.today);
+        const char *k = " keys";
+        while (*k) t[n++] = *k++;
+        t[n] = 0;
+        GfxDrawText(fb, f, x0 + W - CLK_SIDE - GfxTextWidth(f, t),
+                    y0 + H - f->line_height - 7, t, ink);
+    }
 }
 
 static int neon_tick(void *data)
@@ -1093,6 +1102,13 @@ static int neon_tick(void *data)
     key ^= (s_focus == FOCUS_RUN || s_focus == FOCUS_PAUSE)
            ? ((focus_left_ms() + 59999u) / 60000u + 1u) * 2654435761u : 0u;
     if (key != s->redraw_key) { s->redraw_key = key; return 1; }
+    /* today's key count, bottom right: at most once a second, so typing does
+     * not keep the whole page redrawing */
+    static u32 s_count_shown, s_count_ms;
+    if (g_stats.today != s_count_shown && now - s_count_ms >= 1000u) {
+        s_count_shown = g_stats.today; s_count_ms = now;
+        return 1;
+    }
     return 0;
 }
 

@@ -195,6 +195,11 @@ static void handle_input(void)
                 s_asleep = 0;
                 lcd_wake();
                 GfxForceFullRedraw();
+                if (ev.type == KBD_EV_KEY) {     /* the waking key still counts */
+                    last_hid = ev.code; last_hid_ms = ev.time_ms;
+                    wpm_record(ev.time_ms);
+                    stats_key();
+                }
                 continue;
             }
         }
@@ -202,7 +207,9 @@ static void handle_input(void)
         const GfxScreen *top = GfxCurrentScreen();
 
         if (ev.type == KBD_EV_KEY) {
-            if (ev.code == 0) continue;
+            /* All keys released: a following press of the same key is a new
+             * press (a double letter), not the key being held. */
+            if (ev.code == 0) { last_hid = 0; continue; }
             /* Debounce repeats so a held key doesn't spam WPM/life. */
             int fresh = (ev.code != last_hid
                       || (ev.time_ms - last_hid_ms) >= HID_REPRESS_MS);

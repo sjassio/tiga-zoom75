@@ -4,6 +4,9 @@
 #include "kbd_event.h"     /* kbd_battery_get, kbd_battery_t   */
 #include "gfx_shapes.h"
 #include "type_rle.h"
+#include "stats.h"         /* typing statistics */
+#include "wpm.h"           /* wpm_current */
+#include "timer.h"         /* fr_millis */
 
 /* Clock screen (landing screen).
  *
@@ -171,13 +174,17 @@ volatile u8  g_remind_min   __attribute__((used));
 volatile u8  g_remind_armed __attribute__((used));   /* 1 = waiting for its time   */
 volatile u8  g_remind_now   __attribute__((used));   /* host: show it right away   */
 
-static u8  s_page;            /* 0 = clock, 1 = reminder, 2 = settings */
+/* Pages of the clock screen, in Fn+PgDn order. */
+enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_REMIND, PAGE_STATS, PAGE_SET, PAGE_COUNT };   /* Fn+PgDn order */
+static u8  s_page;            /* PAGE_* */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
 static u8  s_alerting;        /* reminder went off and is not dismissed yet */
 static u8  s_pulse;           /* current pulse phase, for redraw-on-change */
 
-int neon_on_reminder_page(void) { return s_page == 1; }
+int neon_on_reminder_page(void) { return s_page == PAGE_REMIND; }
+int neon_on_focus_page(void)    { return s_page == PAGE_FOCUS; }
+int neon_on_stats_page(void)    { return s_page == PAGE_STATS; }
 
 /* ---- easter egg ---------------------------------------------------------
  * Hidden screen: Up Up Down Down Left Right Left Right on the arrow keys
@@ -190,10 +197,10 @@ int  neon_egg_active(void) { return s_egg; }
 void neon_egg_show(void)   { s_egg = 1; g_type_flash = 0; GfxForceFullRedraw(); }
 void neon_egg_hide(void)   { s_egg = 0; g_type_flash = 0; GfxForceFullRedraw(); }
 
-/* dir > 0: next page, dir < 0: previous. clock -> reminder -> settings. */
+/* dir > 0: next page, dir < 0: previous. clock -> focus -> stats -> reminder -> settings. */
 void neon_page_step(int dir)
 {
-    s_page = (u8)((s_page + (dir > 0 ? 1 : 2)) % 3u);
+    s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
     s_set_active = 0;
     g_type_flash = 0;
     GfxForceFullRedraw();
@@ -207,8 +214,11 @@ void neon_page_step(int dir)
 extern volatile u8 g_kbd_layout;
 extern volatile u8 g_sleep_idx;
 extern volatile u16 g_type_hold_ms, g_type_fade_ms;   /* defined further down */
+/* Type screen: 1 = show each typed letter big on the clock page, 0 = off. */
+volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
 
-#define SET_ROWS 7          /* six settings + "Done" */
+#define SET_ROWS 8          /* seven settings + "Done" */
+#define SET_VISIBLE 7       /* rows that fit on screen; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
 static const SetColor SET_FG[] = {      /* same presets as the app */
     { "White", 0xFFFF }, { "Cyan", 0x2D13 }, { "Green", 0x84C0 },
@@ -218,8 +228,92 @@ static const SetColor SET_BG[] = {
     { "Dark", 0x0842 }, { "Black", 0x0000 }, { "Slate", 0x01A8 },
     { "Navy", 0x0008 }, { "Forest", 0x0280 }, { "Plum", 0x2805 },
 };
+/* Fade Effect: Short, Normal, Long, Off. Off (hold = fade = 0) turns the big
+ * typing letters off altogether. */
 static const u16 SET_HOLD[] = { 150, 350, 600 };
 static const u16 SET_FADE[] = { 250, 450, 700 };
+
+/* ---- focus timer -------------------------------------------------------
+ * Its own page, second after the clock. Everything is done right there:
+ *   idle     Left / Right   choose the length (5 .. 90 minutes)
+ *            Fn+Enter       start
+ *   running  Fn+Enter       pause / resume
+ *            Esc            stop and reset
+ *   done     Fn+Enter / Esc dismiss
+ * When the time is up the screen wakes, jumps to this page and pulses. Runs on
+ * the keyboard's own timer, so it needs no Mac. */
+volatile u8 g_focus_min __attribute__((used)) = 25;   /* length; host-pokeable, minutes */
+static const u8 FOCUS_MIN[] = { 5, 10, 15, 20, 25, 30, 45, 60, 90 };
+#define FOCUS_STEPS ((int)(sizeof FOCUS_MIN / sizeof FOCUS_MIN[0]))
+enum { FOCUS_IDLE, FOCUS_RUN, FOCUS_PAUSE, FOCUS_DONE };
+static u8  s_focus;
+static u32 s_focus_end, s_focus_left;
+
+static u32 focus_total_ms(void)
+{
+    u32 m = g_focus_min;
+    if (m == 0u || m > 120u) m = 25u;
+    return m * 60000u;
+}
+
+static u32 focus_left_ms(void)
+{
+    switch (s_focus) {
+    case FOCUS_RUN: {
+        s32 d = (s32)(s_focus_end - fr_millis());
+        return d > 0 ? (u32)d : 0u;
+    }
+    case FOCUS_PAUSE: return s_focus_left;
+    case FOCUS_DONE:  return 0u;
+    default:          return focus_total_ms();
+    }
+}
+
+/* Fn+Enter on the focus page. */
+void neon_focus_press(void)
+{
+    u32 now = fr_millis();
+    switch (s_focus) {
+    case FOCUS_IDLE:  s_focus = FOCUS_RUN;   s_focus_end = now + focus_total_ms(); break;
+    case FOCUS_RUN:   s_focus_left = focus_left_ms(); s_focus = FOCUS_PAUSE;      break;
+    case FOCUS_PAUSE: s_focus = FOCUS_RUN;   s_focus_end = now + s_focus_left;    break;
+    default:          s_focus = FOCUS_IDLE;                                       break;
+    }
+    GfxForceFullRedraw();
+}
+
+/* Esc on the focus page. */
+void neon_focus_reset(void)
+{
+    s_focus = FOCUS_IDLE;
+    GfxForceFullRedraw();
+}
+
+/* Left / Right on the focus page, while it is not running: change the length. */
+void neon_focus_adjust(int dir)
+{
+    if (s_focus != FOCUS_IDLE) return;
+    int i = 0;
+    while (i < FOCUS_STEPS - 1 && FOCUS_MIN[i] < g_focus_min) i++;
+    i += dir > 0 ? 1 : -1;
+    if (i < 0) i = 0;
+    if (i >= FOCUS_STEPS) i = FOCUS_STEPS - 1;
+    g_focus_min = FOCUS_MIN[i];
+    GfxForceFullRedraw();
+}
+
+/* Called every loop, also while the screen sleeps. Returns 1 once when the
+ * time is up; the caller wakes the screen and brings this screen up. */
+int neon_focus_poll(void)
+{
+    if (s_focus != FOCUS_RUN || focus_left_ms() != 0u) return 0;
+    s_focus = FOCUS_DONE;
+    s_page = PAGE_FOCUS;
+    s_set_active = 0;
+    g_type_flash = 0;
+    GfxForceFullRedraw();
+    return 1;
+}
 
 static int set_color_idx(const SetColor *t, int n, u16 rgb)
 {
@@ -246,14 +340,15 @@ static const char *set_value(int row)
     case 1: i = set_color_idx(SET_BG, 6, (u16)g_clock_bg); return i < 0 ? "Custom" : SET_BG[i].name;
     case 2: return g_clock_12h ? "12-hour" : "24-hour";
     case 3: return LAYOUT[g_kbd_layout < 5 ? g_kbd_layout : 0];
-    case 4: i = set_duration_idx(); return i < 0 ? "Custom" : DUR[i];
-    case 5: return SLEEP[g_sleep_idx < 5 ? g_sleep_idx : 3];
+    case 4: return g_type_echo ? "On" : "Off";
+    case 5: i = set_duration_idx(); return i < 0 ? "Custom" : DUR[i];
+    case 6: return SLEEP[g_sleep_idx < 5 ? g_sleep_idx : 3];
     default: return "";
     }
 }
 
-int  neon_on_settings_page(void) { return s_page == 2; }
-int  neon_settings_active(void)  { return s_page == 2 && s_set_active; }
+int  neon_on_settings_page(void) { return s_page == PAGE_SET; }
+int  neon_settings_active(void)  { return s_page == PAGE_SET && s_set_active; }
 void neon_settings_enter(void)   { s_set_active = 1; s_set_sel = 0; GfxForceFullRedraw(); }
 void neon_settings_leave(void)   { s_set_active = 0; GfxForceFullRedraw(); }
 
@@ -280,12 +375,13 @@ void neon_settings_change(void)
         break;
     case 2: g_clock_12h = g_clock_12h ? 0 : 1; break;
     case 3: g_kbd_layout = (u8)((g_kbd_layout + 1u) % 5u); break;
-    case 4:
+    case 4: g_type_echo = g_type_echo ? 0 : 1; break;
+    case 5:
         i = (set_duration_idx() + 1) % 3;
         g_type_hold_ms = SET_HOLD[i];
         g_type_fade_ms = SET_FADE[i];
         break;
-    case 5: g_sleep_idx = (u8)((g_sleep_idx + 1u) % 5u); break;
+    case 6: g_sleep_idx = (u8)((g_sleep_idx + 1u) % 5u); break;
     default: s_set_active = 0; break;    /* "Done": step out of the list */
     }
     GfxForceFullRedraw();
@@ -296,7 +392,7 @@ void neon_reminder_dismiss(void)
 {
     if (s_alerting) { g_remind_w = 0; g_remind_h = 0; g_remind_armed = 0; }
     s_alerting = 0;
-    s_page = 0;
+    s_page = PAGE_CLOCK;
     g_type_flash = 0;
     GfxForceFullRedraw();
 }
@@ -314,7 +410,7 @@ int neon_reminder_poll(void)
     if (!fire) return 0;
     g_remind_armed = 0;
     s_alerting = 1;
-    s_page = 1;
+    s_page = PAGE_REMIND;
     g_type_flash = 0;
     GfxForceFullRedraw();
     return 1;
@@ -404,15 +500,16 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
                                GfxColor ink, GfxColor bg)
 {
     static const char *const NAME[SET_ROWS] = {
-        "Text", "Background", "Time", "Layout", "Fade Effect", "Sleep", "Done",
+        "Text", "Background", "Time", "Layout", "Type Screen", "Fade Effect", "Sleep", "Done",
     };
     const GfxFont *f = &font_montserrat_24;
     const int rh = 24;
-    int top = y0 + (H - SET_ROWS * rh) / 2;
+    int first = (s_set_active && s_set_sel >= SET_VISIBLE) ? s_set_sel - SET_VISIBLE + 1 : 0;
+    int top = y0 + (H - SET_VISIBLE * rh) / 2;
     if (s_set_active)                    /* bar first, so it cannot cut text */
-        GfxFillRect(fb, x0 + 4, top + s_set_sel * rh, W - 8, rh, ink);
-    for (int r = 0; r < SET_ROWS; r++) {
-        int y = top + r * rh;
+        GfxFillRect(fb, x0 + 4, top + (s_set_sel - first) * rh, W - 8, rh, ink);
+    for (int r = first; r < first + SET_VISIBLE && r < SET_ROWS; r++) {
+        int y = top + (r - first) * rh;
         int sel = s_set_active && r == s_set_sel;
         GfxColor tc = ink;
         if (sel) tc = bg;                /* selected row: inverted */
@@ -464,6 +561,204 @@ static u8 leet_now(void)
     return (u8)(rt.hour == LEET_HOUR && rt.minute == LEET_MIN);
 }
 
+/* ---- shared bits for the extra pages ----------------------------------- */
+
+/* Number with a thin space every three digits: 12 345. Returns length. */
+static int fmt_num(char *b, u32 v)
+{
+    char t[12]; int n = u2s(t, v), m = 0;
+    for (int i = 0; i < n; i++) {
+        if (i && (n - i) % 3 == 0) b[m++] = ' ';
+        b[m++] = t[i];
+    }
+    b[m] = 0;
+    return m;
+}
+
+/* Big digits (the clock font has only 0-9 and ':'): groups of three with a
+ * gap instead of a space. Returns the width; draws only when fb is set. */
+static int big_num(GfxFb *fb, int x, int y, u32 v, GfxColor c)
+{
+    const GfxFont *f = &font_montserrat_64_bold;
+    char t[12]; int n = u2s(t, v), w = 0;
+    for (int i = 0; i < n; i++) {
+        if (i && (n - i) % 3 == 0) w += 12;
+        char one[2] = { t[i], 0 };
+        if (fb) GfxDrawText(fb, f, x + w, y, one, c);
+        w += GfxTextWidth(f, one);
+    }
+    return w;
+}
+
+static void text_center(GfxFb *fb, const GfxFont *f, int x0, int W, int y,
+                        const char *t, GfxColor c)
+{
+    GfxDrawText(fb, f, x0 + (W - GfxTextWidth(f, t)) / 2, y, t, c);
+}
+
+/* Caps Lock / Fn badges, bottom right of the clock page. The keyboard reports both in its status
+ * message (about every 2 s, and on change); layer 2 is the Fn layer. */
+static u8 badge_state(void)
+{
+    kbd_status_t st;
+    kbd_status_get(&st);
+    u8 caps = st.caps_lock_active == 1u;
+    u8 fn   = st.kbd_layer != 0xFFu && st.kbd_layer >= 2u;
+    return (u8)(caps | (fn << 1));
+}
+
+static void draw_badges(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, GfxColor bg)
+{
+    u8 b = badge_state();
+    if (!b) return;
+    const GfxFont *f = &font_montserrat_14;
+    const char *lab[2]; int n = 0;
+    if (b & 1u) lab[n++] = "CAPS";
+    if (b & 2u) lab[n++] = "FN";
+    int pad = 5, gap = 6, total = 0;
+    for (int i = 0; i < n; i++) total += GfxTextWidth(f, lab[i]) + 2 * pad + (i ? gap : 0);
+    int x = x0 + W - CLK_SIDE - total;
+    int y = y0 + H - f->line_height - 8;
+    for (int i = 0; i < n; i++) {
+        int w = GfxTextWidth(f, lab[i]) + 2 * pad;
+        GfxFillRect(fb, x, y, w, f->line_height + 2, ink);
+        GfxDrawText(fb, f, x + pad, y + 1, lab[i], bg);
+        x += w + gap;
+    }
+}
+
+/* ---- focus page --------------------------------------------------------- */
+static void draw_focus_page(GfxFb *fb, int x0, int y0, int W, int H,
+                            GfxColor ink, GfxColor bg)
+{
+    const GfxFont *sf = &font_montserrat_14, *mf = &font_montserrat_24;
+    const GfxFont *bf = &font_montserrat_64_bold;
+    static const char *const ST[] = { "Ready", "Running", "Paused", "Done" };
+    static const char *const HINT[] = {
+        "< >  length      Fn+Enter  start",
+        "Fn+Enter  pause      Esc  stop",
+        "Fn+Enter  resume      Esc  stop",
+        "Fn+Enter  OK",
+    };
+    GfxDrawText(fb, sf, x0 + CLK_SIDE, y0 + 6, "FOCUS", ink);
+    const char *st = ST[s_focus];
+    GfxDrawText(fb, sf, x0 + W - CLK_SIDE - GfxTextWidth(sf, st), y0 + 6, st, ink);
+
+    u32 sec = (focus_left_ms() + 999u) / 1000u;
+    u32 mm = sec / 60u, ss = sec % 60u;
+    char buf[8]; int n = u2s(buf, mm);
+    buf[n++] = ':';
+    buf[n++] = (char)('0' + ss / 10u);
+    buf[n++] = (char)('0' + ss % 10u);
+    buf[n] = 0;
+    GfxColor col = ink;
+    if (s_focus == FOCUS_DONE && s_pulse) col = blend565(ink, bg, 1, 3);
+    if (s_focus == FOCUS_PAUSE) col = blend565(ink, bg, 2, 3);
+    int ty = y0 + (H - bf->line_height) / 2 - 8;
+    text_center(fb, bf, x0, W, ty, buf, col);
+
+    GfxColor dimtext = blend565(ink, bg, 1, 2);
+    text_center(fb, sf, x0, W, y0 + H - sf->line_height - 4, HINT[s_focus], dimtext);
+    if (s_focus == FOCUS_DONE) {
+        text_center(fb, mf, x0, W, y0 + H - sf->line_height - mf->line_height - 6,
+                    "Time for a break", ink);
+        return;
+    }
+    /* progress bar: how much of the session has passed */
+    int bx = x0 + CLK_SIDE + 8, bw = W - 2 * (CLK_SIDE + 8), by = y0 + H - 38, bh = 6;
+    GfxColor dim = blend565(ink, bg, 1, 4);
+    GfxFillRect(fb, bx, by, bw, bh, dim);
+    u32 total = focus_total_ms(), left = focus_left_ms();
+    int fw = (int)(((total - left) / 1000u) * (u32)bw / (total / 1000u));   /* no 64-bit divide here */
+    if (fw > 0) GfxFillRect(fb, bx, by, fw, bh, ink);
+}
+
+/* ---- stats page ----------------------------------------------------------
+ * Counts only: key presses per hour today, the day's total, yesterday, and
+ * the best hour / best day ever. What was typed is never looked at. */
+static void draw_stats_page(GfxFb *fb, int x0, int y0, int W, int H,
+                            GfxColor ink, GfxColor bg)
+{
+    const GfxFont *sf = &font_montserrat_14, *bf = &font_montserrat_64_bold;
+    char t[40]; int n;
+    GfxColor dim = blend565(ink, bg, 1, 2);
+    GfxColor faint = blend565(ink, bg, 1, 4);
+    int hour = stats_hour_now();
+
+    GfxDrawText(fb, sf, x0 + CLK_SIDE, y0 + 6, "KEYS TODAY", ink);
+    n = 0;
+    t[n++] = 'W'; t[n++] = 'P'; t[n++] = 'M'; t[n++] = ' ';
+    n += u2s(t + n, wpm_current()); t[n] = 0;
+    GfxDrawText(fb, sf, x0 + W - CLK_SIDE - GfxTextWidth(sf, t), y0 + 6, t, ink);
+
+    /* the day's total, big; the clock font's tall line box is trimmed */
+    int ny = y0 + 22 - (bf->baseline - 50);
+    big_num(fb, x0 + CLK_SIDE, ny, g_stats.today, ink);
+
+    /* keys per hour of today, 0..23 (the current hour bright), hours marked
+     * underneath; scaled to the best 60 minutes so a record shows as full */
+    int cy0 = y0 + 76, ch = H - 76 - 60;
+    u32 max = g_stats.best_hour;
+    for (int i = 0; i < 24; i++) if (g_stats.hours[i] > max) max = g_stats.hours[i];
+    if (max == 0u) max = 1u;
+    int cw = W - 2 * CLK_SIDE, pitch = cw / 24, bw = pitch - 3;
+    int bx0 = x0 + CLK_SIDE + (cw - pitch * 24) / 2;
+    GfxFillRect(fb, bx0, cy0 + ch, pitch * 24 - 3, 1, faint);
+    for (int i = 0; i < 24; i++) {
+        int bh = (int)((u32)g_stats.hours[i] * (u32)ch / max);
+        if (g_stats.hours[i] && bh < 2) bh = 2;
+        if (bh) GfxFillRect(fb, bx0 + i * pitch, cy0 + ch - bh, bw, bh, i == hour ? ink : dim);
+    }
+    static const char *const HL[] = { "0h", "6h", "12h", "18h", "24h" };
+    for (int k = 0; k <= 4; k++) {
+        int hx = bx0 + k * 6 * pitch - (k == 4 ? 3 : 0);
+        int lw = GfxTextWidth(sf, HL[k]);
+        int lx = k == 0 ? hx : (k == 4 ? hx - lw : hx - lw / 2);
+        GfxFillRect(fb, hx, cy0 + ch + 1, 1, 3, faint);
+        GfxDrawText(fb, sf, lx, cy0 + ch + 3, HL[k], dim);
+    }
+
+    /* two lines of detail */
+    int l1 = y0 + H - 38, l2 = y0 + H - 20;
+    n = 0;
+    const char *a = "Last 60 min ";
+    while (*a) t[n++] = *a++;
+    n += fmt_num(t + n, stats_last60()); t[n] = 0;
+    GfxDrawText(fb, sf, x0 + CLK_SIDE, l1, t, ink);
+    n = 0; a = "Best 60 min ";
+    while (*a) t[n++] = *a++;
+    n += fmt_num(t + n, g_stats.best_hour); t[n] = 0;
+    GfxDrawText(fb, sf, x0 + W - CLK_SIDE - GfxTextWidth(sf, t), l1, t, ink);
+    n = 0; a = "Yesterday ";
+    while (*a) t[n++] = *a++;
+    n += fmt_num(t + n, g_stats.yesterday); t[n] = 0;
+    GfxDrawText(fb, sf, x0 + CLK_SIDE, l2, t, dim);
+    n = 0; a = "Best day ";
+    while (*a) t[n++] = *a++;
+    n += fmt_num(t + n, g_stats.best_day); t[n] = 0;
+    GfxDrawText(fb, sf, x0 + W - CLK_SIDE - GfxTextWidth(sf, t), l2, t, dim);
+}
+
+/* ---- new record ----------------------------------------------------------
+ * When this hour (or today) beats the best ever, the clock page shows it for
+ * a few seconds. */
+#define RECORD_SHOW_MS 4000u
+static u8  s_rec_kind;        /* 0 none, STATS_REC_HOUR or STATS_REC_DAY */
+static u32 s_rec_until;
+
+static void draw_record(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, GfxColor bg)
+{
+    const GfxFont *mf = &font_montserrat_24, *sf = &font_montserrat_14;
+    const GfxFont *bf = &font_montserrat_64_bold;
+    (void)bg;
+    text_center(fb, mf, x0, W, y0 + 8, "NEW RECORD", ink);
+    u32 v = (s_rec_kind == STATS_REC_DAY) ? g_stats.today : g_stats.best_hour;
+    int w = big_num((GfxFb *)0, 0, 0, v, ink);
+    big_num(fb, x0 + (W - w) / 2, y0 + (H - bf->line_height) / 2 + 4, v, ink);
+    text_center(fb, sf, x0, W, y0 + H - 26,
+                s_rec_kind == STATS_REC_DAY ? "keys today" : "keys in 60 minutes", ink);
+}
+
 static void neon_draw(GfxRenderingTile *tile, void *data)
 {
     (void)data;
@@ -479,14 +774,29 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         draw_type_rle(fb, EGG_TEXT, s_egg_phase ? blend565(ink, bg, 2, 3) : ink, bg);
         return;
     }
-    if (s_page == 1) {
+    if (s_page == PAGE_REMIND) {
         GfxFillTile(tile, bg);
         draw_reminder_page(fb, x0, y0, W, H, ink, bg);
         return;
     }
-    if (s_page == 2) {
+    if (s_page == PAGE_SET) {
         GfxFillTile(tile, bg);
         draw_settings_page(fb, x0, y0, W, H, ink, bg);
+        return;
+    }
+    if (s_page == PAGE_FOCUS) {
+        GfxFillTile(tile, bg);
+        draw_focus_page(fb, x0, y0, W, H, ink, bg);
+        return;
+    }
+    if (s_page == PAGE_STATS) {
+        GfxFillTile(tile, bg);
+        draw_stats_page(fb, x0, y0, W, H, ink, bg);
+        return;
+    }
+    if (s_rec_kind) {
+        GfxFillTile(tile, bg);
+        draw_record(fb, x0, y0, W, H, ink, bg);
         return;
     }
 
@@ -569,7 +879,19 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         int aw = ampm ? GfxTextWidth(af, ampm) + 6 : 0;
         int tw = GfxTextWidth(f, buf);
         int tx = x0 + (W - tw - aw) / 2;
-        int has_msg = g_clock_msg[0] != 0;
+        /* the message line; a running focus timer uses it when it is free */
+        char focus_line[24];
+        const char *msg = g_clock_msg;
+        if (!msg[0] && (s_focus == FOCUS_RUN || s_focus == FOCUS_PAUSE)) {
+            int k = 0;
+            const char *p = s_focus == FOCUS_RUN ? "Focus: " : "Focus paused: ";
+            while (*p) focus_line[k++] = *p++;
+            k += u2s(focus_line + k, (focus_left_ms() + 59999u) / 60000u);
+            focus_line[k++] = ' '; focus_line[k++] = 'm'; focus_line[k++] = 'i';
+            focus_line[k++] = 'n'; focus_line[k] = 0;
+            msg = focus_line;
+        }
+        int has_msg = msg[0] != 0;
         /* centred and a touch low; with a message line the clock moves up */
         int ty = y0 + (H - f->line_height) / 2
                + (has_msg ? -(H * 5) / 100 : (H * 6) / 100);
@@ -580,14 +902,15 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         if (has_msg) {
             g_clock_msg[sizeof(g_clock_msg) - 1] = 0;
             const GfxFont *mf = &font_montserrat_24;
-            if (GfxTextWidth(mf, g_clock_msg) > W - 12) mf = &font_montserrat_14;
-            int mw = GfxTextWidth(mf, g_clock_msg);
+            if (GfxTextWidth(mf, msg) > W - 12) mf = &font_montserrat_14;
+            int mw = GfxTextWidth(mf, msg);
             int mx = x0 + (W - mw) / 2;
             if (mx < x0 + 2) mx = x0 + 2;
             int my = y0 + H - mf->line_height - 10;
-            GfxDrawText(fb, mf, mx, my, g_clock_msg, ink);
+            GfxDrawText(fb, mf, mx, my, msg, ink);
         }
     }
+    draw_badges(fb, x0, y0, W, H, ink, bg);
 }
 
 static int neon_tick(void *data)
@@ -601,11 +924,55 @@ static int neon_tick(void *data)
         if (ph != s_egg_phase) { s_egg_phase = ph; return 1; }
         return 0;
     }
-    if (s_page == 2) { g_type_flash = 0; return 0; }
-    if (s_page == 1) {
+    u32 now = fr_millis();
+    u8 rec = stats_take_record();
+    if (rec && s_page == PAGE_CLOCK) {
+        s_rec_kind = (rec & STATS_REC_DAY) ? STATS_REC_DAY : STATS_REC_HOUR;
+        s_rec_until = now + RECORD_SHOW_MS;
         g_type_flash = 0;
-        u8 phase = s_alerting ? (u8)((fr_millis() / 500u) & 1u) : 0u;
+        GfxForceFullRedraw();
+        return 1;
+    }
+    if (s_rec_kind) {
+        g_type_flash = 0;
+        if (s_page != PAGE_CLOCK || (s32)(now - s_rec_until) >= 0) {
+            s_rec_kind = 0;
+            GfxForceFullRedraw();
+            return 1;
+        }
+        return 0;
+    }
+
+    if (s_page == PAGE_SET) { g_type_flash = 0; return 0; }
+    if (s_page == PAGE_REMIND) {
+        g_type_flash = 0;
+        u8 phase = s_alerting ? (u8)((now / 500u) & 1u) : 0u;
         if (phase != s_pulse) { s_pulse = phase; return 1; }
+        return 0;
+    }
+
+    static u8 s_badges = 0xFFu;
+    u8 bs = badge_state();
+    if (bs != s_badges && s_page == PAGE_CLOCK && !g_type_flash) {
+        s_badges = bs; GfxForceFullRedraw(); return 1;
+    }
+
+    if (s_page == PAGE_FOCUS) {
+        g_type_flash = 0;
+        static u32 s_shown_sec = 0xFFFFFFFFu;
+        u32 sec = (focus_left_ms() + 999u) / 1000u;
+        u8 phase = (s_focus == FOCUS_DONE) ? (u8)((now / 500u) & 1u) : 0u;
+        if (sec != s_shown_sec || phase != s_pulse) {
+            s_shown_sec = sec; s_pulse = phase;
+            return 1;
+        }
+        return 0;
+    }
+    if (s_page == PAGE_STATS) {
+        g_type_flash = 0;
+        static u32 s_stats_key = 0xFFFFFFFFu;
+        u32 k = g_stats.today * 31u + wpm_current() * 7u + (u32)stats_hour_now() + stats_last60() * 131u;
+        if (k != s_stats_key) { s_stats_key = k; return 1; }
         return 0;
     }
 
@@ -635,6 +1002,8 @@ static int neon_tick(void *data)
     kbd_battery_t bat; kbd_battery_get(&bat);
     u32 key = ((u32)rt.day << 24) | ((u32)rt.hour << 16)
             | ((u32)rt.minute << 8) | (u32)bat.battery_pct;
+    key ^= (s_focus == FOCUS_RUN || s_focus == FOCUS_PAUSE)
+           ? ((focus_left_ms() + 59999u) / 60000u + 1u) * 2654435761u : 0u;
     if (key != s->redraw_key) { s->redraw_key = key; return 1; }
     return 0;
 }

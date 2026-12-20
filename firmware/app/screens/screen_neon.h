@@ -10,7 +10,17 @@ void build_neon(void);
 
 /* Reminder page (second page of the clock screen). */
 int  neon_on_reminder_page(void);
-void neon_page_step(int dir);        /* clock -> reminder -> settings */
+void neon_page_step(int dir);        /* clock -> focus -> stats -> reminder -> settings */
+
+/* Focus timer page. */
+int  neon_on_focus_page(void);
+void neon_focus_press(void);         /* Fn+Enter: start / pause / resume / dismiss */
+void neon_focus_reset(void);         /* Esc */
+void neon_focus_adjust(int dir);     /* Left / Right: length, while idle */
+int  neon_focus_poll(void);          /* 1 once, when the time is up */
+
+/* Typing statistics page. */
+int  neon_on_stats_page(void);
 
 /* Hidden screen. */
 int  neon_egg_active(void);

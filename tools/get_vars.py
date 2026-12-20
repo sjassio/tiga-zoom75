@@ -3,8 +3,10 @@
 
 Settings can be changed on the keyboard's own settings page, so before the Mac
 app reloads the screen it reads them back and keeps its saved copy in step.
-Prints one line: "vars name=value ..." - or "vars none" when the screen that is
-running is not the build these addresses belong to (stock screen, old build).
+Prints one line: "vars name=value ... stats=<hex>" - or "vars none" when the
+screen that is running is not the build these addresses belong to (stock
+screen, old build). stats is the raw typing-statistics block (counts only), so
+the app can put it back after a reload (set_stats.py).
 """
 import asyncio
 import os
@@ -23,14 +25,17 @@ CHAR_R = "02f00000-0000-0000-0000-00000000ff00"
 ELF = LOADED_ELF   # the build that is running (see tiga_paths.py)
 MAGIC = 0x54494741
 VARS = {"g_kbd_layout": "B", "g_clock_fg": "H", "g_clock_bg": "H", "g_clock_12h": "B",
-        "g_type_hold_ms": "H", "g_sleep_idx": "B"}
-LIMIT = {"g_kbd_layout": 4, "g_clock_12h": 1, "g_sleep_idx": 4, "g_type_hold_ms": 5000}
+        "g_type_hold_ms": "H", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B"}
+LIMIT = {"g_kbd_layout": 4, "g_clock_12h": 1, "g_sleep_idx": 4, "g_type_hold_ms": 5000,
+         "g_focus_min": 90, "g_type_echo": 1}
+STATS_SIZE = 72          # sizeof(stats_t) in firmware/app/stats.h
+STATS_MAGIC = 0x53544154
 
 
 async def main():
     with open(ELF, "rb") as f:
         syms = {s.name: s["st_value"] for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
-                if s.name in VARS or s.name == "g_vars_magic"}
+                if s.name in VARS or s.name in ("g_vars_magic", "g_stats")}
     if "g_vars_magic" not in syms or any(v not in syms for v in VARS):
         print("vars none")
         return
@@ -58,11 +63,19 @@ async def main():
         for name, fmt in VARS.items():
             raw = await read(client, syms[name])
             out[name] = struct.unpack("<" + fmt, raw[:struct.calcsize(fmt)])[0]
+        stats = b""
+        if "g_stats" in syms:
+            for off in range(0, STATS_SIZE, 16):
+                stats += (await read(client, syms["g_stats"] + off))[:16]
+            stats = stats[:STATS_SIZE]
     if any(out[k] > lim for k, lim in LIMIT.items()):
         print(f"out of range {out}")
         print("vars none")
         return
-    print("vars " + " ".join(f"{k}={v}" for k, v in out.items()))
+    line = "vars " + " ".join(f"{k}={v}" for k, v in out.items())
+    if len(stats) == STATS_SIZE and struct.unpack_from("<I", stats)[0] == STATS_MAGIC:
+        line += " stats=" + stats.hex()
+    print(line)
 
 
 if __name__ == "__main__":

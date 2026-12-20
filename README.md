@@ -1,10 +1,27 @@
 # tiga-zoom75
 
-A custom screen for the display of the **Meletrix Zoom75 TIGA** keyboard: a clean
-clock, a big readable echo of every key you press, a reminder page and an
-on-screen settings menu, all driven from the keyboard itself. A small Mac menu
-bar app is included, but it is optional: everything can also be set on the
-keyboard.
+## TL;DR
+
+The Zoom75 TIGA has a nice little screen, and the stock firmware mostly fills it
+with animations and pictures. This replaces it with a screen that is actually
+**useful while you work**:
+
+- ⌨️ **Your keys, in your layout.** Every key you press shows up big on the
+  screen, matching what is printed on your keycaps: QWERTY US/UK, QWERTZ DE,
+  AZERTY BE and AZERTY FR, accents included (`é è ç à ù`). The stock screen
+  does not know your layout.
+- ⏱️ **A focus timer on the keyboard.** Pick 5 to 90 minutes, start, pause and
+  stop with one key. It wakes the screen when it is time for a break, and needs
+  no app or Mac.
+- 📊 **Typing stats.** Keys today, the last 60 minutes, live WPM, a chart of
+  your day, and a **NEW RECORD** when you beat your best hour or day. It
+  counts key presses only, never which keys: no keylogger.
+- 🔠 **CAPS and FN indicators**, a big clean **clock** synced to your Mac, and a
+  **reminder** that goes off at a set time, even when your Mac sleeps.
+- ⚙️ **Set everything on the keyboard itself**: colours, layout, time format,
+  type screen on/off, sleep. A Mac menu bar app is included but optional.
+- 🔒 **Nothing is flashed.** Switch the keyboard off and on and the original
+  firmware is back.
 
 > **Nothing is flashed.** The screen is loaded into the display's RAM over
 > Bluetooth. Switch the keyboard off and on and the original screen is back,
@@ -22,7 +39,7 @@ the Mac app and the installer.
 - [What you get](#what-you-get)
 - [Install (first time)](#install-first-time)
 - [Using it](#using-it)
-  - [The three pages](#the-three-pages)
+  - [The pages](#the-pages)
   - [Keys at a glance](#keys-at-a-glance)
   - [Settings on the keyboard](#settings-on-the-keyboard)
   - [The Mac app (optional)](#the-mac-app-optional)
@@ -38,13 +55,24 @@ the Mac app and the installer.
 
 - **Clock**: large time, date at the top left, battery at the top right.
   24-hour or 12-hour (AM/PM). Your own text and background colours.
+  **CAPS** and **FN** light up at the bottom right while Caps Lock is on or Fn
+  is held. The time is set from your Mac on every load, and the app keeps it
+  right in between.
 - **Typing echo**: every key you press appears full screen for a moment and
   fades out. Letters show in capitals; symbol keys show both their legends
   (for example `, <`); special keys show a short label such as `SPACE`,
   `ENTER`, `BKSP` or `F5`.
 - **Five keyboard layouts**, so the echo matches what is printed on your keys:
   QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE and AZERTY FR, including accented
-  characters such as `é è ç à ù ü ö ä ß`.
+  characters such as `é è ç à ù ü ö ä ß`. The echo can be switched off
+  (**Type Screen** in the settings).
+- **Focus timer**: its own page. Choose the length with ← and →, start, pause
+  and resume with Fn+Enter, stop with Esc. The clock page shows the minutes
+  left; when the time is up the screen wakes and says it is time for a break.
+- **Typing stats**: keys typed today (big), live words per minute, a bar chart
+  of your keys per hour, the last 60 minutes, your best 60 minutes, yesterday
+  and your best day. Beat a record and the clock page celebrates it with
+  **NEW RECORD**. Only the number of key presses is counted, never which keys.
 - **Reminder page**: set a word and a time (from the Mac app). At that time the
   screen jumps to the word and it pulses until you press Esc. The alarm runs on
   the keyboard's own clock, so it also works when your Mac is asleep.
@@ -95,21 +123,22 @@ When it says `Done: the Tiga screen is running.` you are set.
 
 ## Using it
 
-### The three pages
+### The pages
 
-The custom screen has three pages. Press **Fn+PgDn** and **Fn+PgUp** to move
-between them:
+Press **Fn+PgDn** and **Fn+PgUp** to move between the pages:
 
-**Clock** → **Reminder** → **Settings** → back to **Clock**
+**Clock** → **Focus** → **Reminder** → **Stats** → **Settings** → back to **Clock**
 
-Typing shows the big key echo on the clock page. On the reminder and settings
-pages your typing is not shown.
+Typing shows the big key echo on the clock page only.
 
 ### Keys at a glance
 
 | Keys | What it does |
 |---|---|
-| **Fn+PgDn** / **Fn+PgUp** | Next / previous page (Clock, Reminder, Settings) |
+| **Fn+PgDn** / **Fn+PgUp** | Next / previous page |
+| **←** / **→** on the focus page | Choose the timer length (while it is not running) |
+| **Fn+Enter** on the focus page | Start, pause, resume; dismiss "Time for a break" |
+| **Esc** on the focus page | Stop and reset the timer |
 | **Fn+Enter** | On the settings page: open the list. In the list: change the selected setting |
 | **Fn+PgDn** / **Fn+PgUp** in the list | Move the selection down / up |
 | **Done** row + **Fn+Enter** | Leave the list (Fn+Esc does not work for this on the TIGA) |
@@ -124,7 +153,7 @@ once.
 
 ### Settings on the keyboard
 
-Go to the **Settings** page (Fn+PgDn twice from the clock) and press
+Go to the **Settings** page (Fn+PgUp from the clock) and press
 **Fn+Enter**. Move with Fn+PgUp / Fn+PgDn; each Fn+Enter steps the selected
 row to its next choice:
 
@@ -134,6 +163,7 @@ row to its next choice:
 | **Background** | Dark, Black, Slate, Navy, Forest, Plum |
 | **Time** | 24-hour, 12-hour |
 | **Layout** | QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE, AZERTY FR |
+| **Type Screen** | On, Off (show each key big on the clock page) |
 | **Fade Effect** | Short, Normal, Long (how long a key stays on screen) |
 | **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
 
@@ -163,12 +193,15 @@ What the menu offers:
 | **Colors...** | Text and background colour with a live preview; any colour, not only the presets |
 | **Time Format** | 24-hour or 12-hour |
 | **Keyboard Layout** | The five layouts |
+| **Show Typed Letters** | Type screen on or off |
 | **Fade Effect** | How long a key stays on screen |
+| **Sync Time Now** | Set the keyboard's clock to the Mac's time (also done every 6 hours) |
 | **Reload Screen** | Load the screen onto the keyboard (after switching it on) |
 | **Reload Automatically on Connect** | Load it by itself whenever the keyboard shows up |
 
 Before reloading, the app reads the settings you changed on the keyboard, so
-changes made on either side are kept.
+changes made on either side are kept. It also saves your typing stats every
+half hour and puts them back after a reload, so your records survive.
 
 ### After switching the keyboard off
 
@@ -260,7 +293,9 @@ running.
 
 **Privacy.** The display only ever needs the key you just pressed. The raw
 packet log of the meletricks SDK, which would record every key press, is
-compiled out (`KBD_PKT_LOG` in `firmware/sdk/src/kbd_event.c`).
+compiled out (`KBD_PKT_LOG` in `firmware/sdk/src/kbd_event.c`). The typing
+stats (`firmware/app/stats.c`) are counters only: per hour, per minute and per
+day, with no record of which keys were pressed.
 
 ## Credits and license
 

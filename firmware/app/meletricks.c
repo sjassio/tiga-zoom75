@@ -1,6 +1,8 @@
 #include "common.h"
 #include "settings.h"
 #include "wpm.h"
+#include "stats.h"
+#include "firmware.h"
 #include "widget_life.h"
 #include "widget_statusbar.h"
 #include "widget_battery.h"
@@ -130,6 +132,12 @@ static volatile u8 s_screen_req;            /* 0 none, else value+1 of the packe
 static u8  s_forced_off;
 static u32 s_toggle_ms;
 
+extern volatile u8 g_type_echo;         /* screen_neon.c; 0 = typing letters off */
+
+/* Set the display's clock without a reload: the host writes the packed time
+ * here (same packing as tweakloader's _pack_rtc) and the loop applies it. */
+volatile u32 g_rtc_set_req __attribute__((used));
+
 static void raw_packet_cb(u8 opcode, u16 len, const u8 *payload, u8 csum_ok)
 {
     if (opcode != 0x32u || !csum_ok) return;
@@ -202,6 +210,7 @@ static void handle_input(void)
             last_hid_ms = ev.time_ms;
             if (!fresh) continue;
             wpm_record(ev.time_ms);
+            stats_key();                 /* counts only, never the key */
 
             /* Seed Life only while it's the active screen; typing on
              * other screens shouldn't quietly fill the grid. 1/N drops
@@ -241,7 +250,14 @@ static void handle_input(void)
                 if (ev.code == 0x29) neon_reminder_dismiss();   /* Esc */
                 continue;                    /* no typing echo on this page */
             }
-            if (top == &s_neon_scr && neon_on_settings_page()) continue;
+            if (top == &s_neon_scr && neon_on_focus_page()) {
+                if (ev.code == 0x29) neon_focus_reset();        /* Esc */
+                else if (ev.code == 0x50) neon_focus_adjust(-1); /* Left */
+                else if (ev.code == 0x4F) neon_focus_adjust(+1); /* Right */
+                continue;                    /* no typing echo on this page */
+            }
+            if (top == &s_neon_scr && (neon_on_settings_page() || neon_on_stats_page())) continue;
+            if (top == &s_neon_scr && g_type_echo == 0u) continue;   /* echo off */
             if (top == &s_type_scr || top == &s_neon_scr) {
                 const char *lab = text_log_label(ev.code);
                 if (lab) {
@@ -300,6 +316,10 @@ static void handle_input(void)
             if (lcd_code == KBD_LCD_DOWN) { neon_page_step(+1); continue; }
             if (neon_on_settings_page()) {
                 if (lcd_code == KBD_LCD_ENTER) neon_settings_enter();
+                continue;
+            }
+            if (neon_on_focus_page()) {
+                if (lcd_code == KBD_LCD_ENTER) neon_focus_press();
                 continue;
             }
             if (lcd_code == KBD_LCD_BACK && neon_on_reminder_page()) {
@@ -496,7 +516,14 @@ FR_SETUP void app_setup(void)
 FR_TASK(app_loop, 0x80000)
 {
     screen_toggle_tick();
-    if (neon_reminder_poll()) {              /* reminder is due: show it */
+    stats_tick();
+    if (g_rtc_set_req) {                     /* host asked to set the clock */
+        u32 packed = g_rtc_set_req;
+        g_rtc_set_req = 0;
+        fw_rtc_set(packed);
+        GfxForceFullRedraw();
+    }
+    if (neon_reminder_poll() || neon_focus_poll()) {   /* due: show it */
         if (s_asleep) { s_asleep = 0; s_forced_off = 0; lcd_wake(); }
         s_last_activity_ms = fr_millis();
         if (GfxCurrentScreen() != &s_neon_scr) GfxNavTo(&s_neon_scr);

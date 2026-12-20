@@ -25,6 +25,8 @@ enum Mele {
     static let setVarPy = "\(tools)/set_var.py"
     static let setReminderPy = "\(tools)/set_reminder.py"
     static let getVarsPy = "\(tools)/get_vars.py"
+    static let setStatsPy = "\(tools)/set_stats.py"
+    static let setTimePy = "\(tools)/set_time.py"
     static let deviceName = "zoom75 tiga"
 
     /// True once install.sh has set up the tools and the Bluetooth helper.
@@ -141,16 +143,35 @@ enum Mele {
 
     /// Read the settings back from the keyboard (they can be changed on its own
     /// settings page). Empty when it is not running our screen or is out of reach.
-    static func getVars(done: @escaping ([String: Int]) -> Void) {
+    /// The typing-statistics block (hex) is passed separately: it goes back
+    /// onto the keyboard after a reload so the counts and records survive.
+    static func getVars(done: @escaping ([String: Int], String?) -> Void) {
         runBundle([getVarsPy]) { tail in
             var out: [String: Int] = [:]
+            var stats: String?
             if let line = tail.split(separator: "\n").last(where: { $0.hasPrefix("vars ") }) {
                 for pair in line.dropFirst(5).split(separator: " ") {
                     let kv = pair.split(separator: "=")
-                    if kv.count == 2, let v = Int(kv[1]) { out[String(kv[0])] = v }
+                    guard kv.count == 2 else { continue }
+                    if kv[0] == "stats" { stats = String(kv[1]); continue }
+                    if let v = Int(kv[1]) { out[String(kv[0])] = v }
                 }
             }
-            done(out)
+            done(out, stats)
+        }
+    }
+
+    /// Put a saved statistics block back (after a reload).
+    static func setStats(_ hex: String, done: @escaping (Bool, String) -> Void) {
+        runBundle([setStatsPy, hex]) { tail in
+            done(tail.contains("set stats"), tail.contains("set stats") ? "Statistics restored" : failureText(tail))
+        }
+    }
+
+    /// Set the keyboard's clock to the Mac's time, no reload.
+    static func setTime(done: @escaping (Bool, String) -> Void) {
+        runBundle([setTimePy]) { tail in
+            done(tail.contains("set time"), tail.contains("set time") ? "Time synced" : failureText(tail))
         }
     }
 

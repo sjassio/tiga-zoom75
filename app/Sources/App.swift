@@ -43,6 +43,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let durations: [(String, Int, Int)] = [     // name, hold ms, fade ms
         ("Short", 150, 250), ("Normal", 350, 450), ("Long", 600, 700),
     ]
+    private static let focusLengths = [5, 10, 15, 20, 25, 30, 45, 60, 90]   // chosen on the keyboard's focus page
+    private var focusMin: Int { defaults.object(forKey: "focusMin") as? Int ?? 25 }
+    /// Last typing-statistics block read from the keyboard (hex), put back after a reload.
+    private var statsBlob: String? {
+        get { defaults.string(forKey: "statsBlob") }
+        set { defaults.set(newValue, forKey: "statsBlob") }
+    }
+    private var restoreStats = false
+    /// Type screen: show each typed letter big on the keyboard (1) or not (0).
+    private var typeEcho: Int { defaults.object(forKey: "typeEcho") as? Int ?? 1 }
+    private var typeEchoItem: NSMenuItem!
+    private var lastTimeSync = Date.distantPast
+    private var backupTimer: Timer?
     private var pendingVars: [String: String] = [:]
     private var hasMessage = false
 
@@ -115,9 +128,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         layoutItem.submenu = layoutMenu
         menu.addItem(layoutItem)
         durationMenu = choiceSubmenu(Self.durations.map { $0.0 }, #selector(pickDuration(_:)))
+        typeEchoItem = item("Show Typed Letters", #selector(toggleTypeEcho))
+        menu.addItem(typeEchoItem)
         let durationItem = item("Fade Effect", nil, symbol: "timer")
         durationItem.submenu = durationMenu
         menu.addItem(durationItem)
+        menu.addItem(item("Sync Time Now", #selector(syncTimeNow), symbol: "clock.arrow.circlepath"))
 
         // Getting the custom screen onto the keyboard (needed after each power-on).
         menu.addItem(.separator())
@@ -132,6 +148,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         if !Mele.installed {
             lastResult = "Not installed yet: run install.sh first"
+        }
+        backupTimer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in
+            self?.periodicSync()
         }
         log("menu bar app started")
     }
@@ -149,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusLine.title = lastResult
         for it in layoutMenu.items { it.state = it.tag == layout ? .on : .off }
         for it in durationMenu.items { it.state = it.tag == duration ? .on : .off }
+        typeEchoItem.state = typeEcho == 1 ? .on : .off
         if let r = reminder {
             let f = DateFormatter()
             f.dateFormat = "HH:mm"
@@ -184,6 +204,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         queueVars(durationVars())
     }
 
+    @objc private func toggleTypeEcho() {
+        defaults.set(typeEcho == 1 ? 0 : 1, forKey: "typeEcho")
+        queueVars(["g_type_echo": "\(typeEcho):u8"])
+    }
+
+    @objc private func syncTimeNow() {
+        guard !meleBusy else { lastResult = "Busy — try again in a moment"; return }
+        meleBusy = true
+        lastResult = "Syncing time…"
+        Mele.setTime { [weak self] ok, msg in
+            guard let self else { return }
+            self.meleBusy = false
+            if ok { self.lastTimeSync = Date() }
+            self.lastResult = ok ? msg : "Time sync failed: \(msg)"
+            self.flushColors()
+            self.flushVars()
+        }
+    }
+
+    /// Every 30 minutes, while idle: read settings and statistics back (so a
+    /// power-off loses at most half an hour of counts) and, every 6 hours,
+    /// set the keyboard's clock. Does nothing when the keyboard is out of reach.
+    private func periodicSync() {
+        guard Mele.installed, !meleBusy else { return }
+        meleBusy = true
+        Mele.getVars { [weak self] vars, stats in
+            guard let self else { return }
+            self.adopt(vars)
+            if let stats { self.statsBlob = stats }
+            guard !vars.isEmpty, Date().timeIntervalSince(self.lastTimeSync) > 6 * 3600 else {
+                self.meleBusy = false
+                self.flushColors(); self.flushVars()
+                return
+            }
+            Mele.setTime { ok, _ in
+                if ok { self.lastTimeSync = Date() }
+                self.meleBusy = false
+                self.flushColors(); self.flushVars()
+            }
+        }
+    }
+
     @objc private func pickTimeFormat(_ sender: NSMenuItem) {
         defaults.set(sender.tag, forKey: "clock12h")
         queueVars(["g_clock_12h": "\(clock12h):u8"])
@@ -204,6 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         v["g_clock_bg"] = "\(lastBgRGB):u16"
         v["g_clock_12h"] = "\(clock12h):u8"
         v["g_sleep_idx"] = "\(sleepIdx):u8"
+        v["g_focus_min"] = "\(focusMin):u8"
+        v["g_type_echo"] = "\(typeEcho):u8"
         return v
     }
 
@@ -216,6 +280,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var resendReminder = false
 
     private func flushVars() {
+        if !meleBusy, pendingVars.isEmpty, restoreStats {
+            restoreStats = false
+            if let blob = statsBlob {
+                meleBusy = true
+                Mele.setStats(blob) { [weak self] _, msg in
+                    guard let self else { return }
+                    self.meleBusy = false
+                    log(msg)
+                    self.flushColors()
+                    self.flushVars()
+                }
+                return
+            }
+        }
         if !meleBusy, pendingVars.isEmpty, resendReminder {
             resendReminder = false
             if let r = reminder { sendReminder(text: r.text, fire: r.fire) }
@@ -247,8 +325,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         presenceWatcher?.suppressUntil = Date().addingTimeInterval(150)
         // Settings may have been changed on the keyboard's own settings page:
         // take those over first, so the reload does not undo them.
-        Mele.getVars { [weak self] vars in
+        Mele.getVars { [weak self] vars, stats in
             self?.adopt(vars)
+            if let stats { self?.statsBlob = stats }
             self?.loadScreenNow()
         }
     }
@@ -259,6 +338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let x = v["g_kbd_layout"] { defaults.set(x, forKey: "kbdLayout") }
         if let x = v["g_clock_12h"] { defaults.set(x, forKey: "clock12h") }
         if let x = v["g_sleep_idx"] { defaults.set(x, forKey: "sleepIdx") }
+        if let x = v["g_type_echo"] { defaults.set(x, forKey: "typeEcho") }
+        if let x = v["g_focus_min"], Self.focusLengths.contains(x) { defaults.set(x, forKey: "focusMin") }
         if let x = v["g_type_hold_ms"], let i = Self.durations.firstIndex(where: { $0.1 == x }) {
             defaults.set(i, forKey: "typeDuration")
         }
@@ -271,7 +352,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.meleBusy = false
             self.lastResult = ok ? "Screen loaded" : "Load failed: \(msg)"
-            if ok { self.hasMessage = false; self.pendingVars = self.allVars(); self.resendReminder = true }
+            if ok {
+                self.hasMessage = false
+                self.pendingVars = self.allVars()
+                self.restoreStats = true
+                self.resendReminder = true
+                self.lastTimeSync = Date()        // the loader sets the clock
+            }
             self.presenceWatcher?.suppressUntil = Date().addingTimeInterval(30)
             self.flushColors()
             self.flushVars()

@@ -452,6 +452,18 @@ volatile u16 g_type_fade_ms __attribute__((used)) = 450;   /* then fade out   */
 static u32 s_flash_t0;
 static u8  s_flash_new, s_flash_level;
 
+/* 13:37 ("leet"): for that one minute every page swaps text and background. */
+#ifndef LEET_HOUR
+#define LEET_HOUR 13u
+#define LEET_MIN  37u
+#endif
+static u8 s_leet;
+static u8 leet_now(void)
+{
+    lcd_rtc_live_t rt; lcd_rtc_get_live(&rt);
+    return (u8)(rt.hour == LEET_HOUR && rt.minute == LEET_MIN);
+}
+
 static void neon_draw(GfxRenderingTile *tile, void *data)
 {
     (void)data;
@@ -460,6 +472,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     int x0 = b.x, y0 = b.y, W = b.w, H = b.h;
     GfxColor ink = clock_fg_color();   /* user-settable; default White */
     GfxColor bg  = clock_bg_color();   /* user-settable; default Near Black */
+    if (s_leet) { GfxColor t = ink; ink = bg; bg = t; }
 
     if (s_egg) {                         /* hidden screen wins over every page */
         GfxFillTile(tile, bg);
@@ -580,6 +593,8 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
 static int neon_tick(void *data)
 {
     NeonState *s = (NeonState *)data;
+    u8 leet = leet_now();
+    if (leet != s_leet) { s_leet = leet; GfxForceFullRedraw(); return 1; }
     if (s_egg) {
         g_type_flash = 0;
         u8 ph = (u8)((fr_millis() / 600u) & 1u);

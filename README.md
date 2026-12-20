@@ -16,7 +16,7 @@ with animations and pictures. This replaces it with a screen that is actually
 - 📊 **Typing stats.** Keys today, the last 60 minutes, live WPM, a chart of
   your day, and a **NEW RECORD** when you beat your best hour or day. It
   counts key presses only, never which keys: no keylogger.
-- 🔠 **CAPS and FN indicators**, a big clean **clock** synced to your Mac, and a
+- 🔠 **CAPS, FN and connection indicators** (Bluetooth 1-3, 2.4 GHz, cable), a big clean **clock** synced to your Mac, and a
   **reminder** that goes off at a set time, even when your Mac sleeps.
 - ⚙️ **Set everything on the keyboard itself**: colours, layout, time format,
   type screen on/off, sleep. A Mac menu bar app is included but optional.
@@ -56,7 +56,8 @@ the Mac app and the installer.
 - **Clock**: large time, date at the top left, battery at the top right.
   24-hour or 12-hour (AM/PM). Your own text and background colours.
   **CAPS** and **FN** light up at the bottom right while Caps Lock is on or Fn
-  is held. The time is set from your Mac on every load, and the app keeps it
+  is held; the bottom left shows the connection (Bluetooth 1, 2 or 3,
+  2.4 GHz or USB cable). The time is set from your Mac on every load, and the app keeps it
   right in between.
 - **Typing echo**: every key you press appears full screen for a moment and
   fades out. Letters show in capitals; symbol keys show both their legends

@@ -627,7 +627,8 @@ static void text_center(GfxFb *fb, const GfxFont *f, int x0, int W, int y,
     GfxDrawText(fb, f, x0 + (W - GfxTextWidth(f, t)) / 2, y, t, c);
 }
 
-/* Caps Lock / Fn badges, bottom right of the clock page. The keyboard reports both in its status
+/* Caps Lock / Fn badges, bottom right of the clock page (and the connection,
+ * bottom left). The keyboard reports both in its status
  * message (about every 2 s, and on change); layer 2 is the Fn layer. */
 static u8 badge_state(void)
 {
@@ -635,12 +636,56 @@ static u8 badge_state(void)
     kbd_status_get(&st);
     u8 caps = st.caps_lock_active == 1u;
     u8 fn   = st.kbd_layer != 0xFFu && st.kbd_layer >= 2u;
-    return (u8)(caps | (fn << 1));
+    u8 conn = st.connection_type <= KBD_CONN_WIRED ? st.connection_type : 0u;
+    return (u8)(caps | (fn << 1) | (conn << 2));
+}
+
+/* Connection, bottom left of the clock page: Bluetooth 1-3, 2.4 GHz or
+ * cable, as the keyboard reports it in its status message. */
+static void draw_conn(GfxFb *fb, int x0, int y0, int H, GfxColor ink)
+{
+    kbd_status_t st;
+    kbd_status_get(&st);
+    u8 c = st.connection_type;
+    if (c < KBD_CONN_BT_1 || c > KBD_CONN_WIRED) return;
+    const GfxFont *f = &font_montserrat_14;
+    int x = x0 + CLK_SIDE, y = y0 + H - f->line_height - 6;   /* icon top, 16 tall */
+    const char *lab;
+    if (c <= KBD_CONN_BT_3) {
+        /* Bluetooth rune, two pixels wide */
+        for (int d = 0; d < 2; d++) {
+            int cx = x + 4 + d;
+            GfxLine(fb, cx, y, cx, y + 16, ink);
+            GfxLine(fb, cx, y, cx + 5, y + 4, ink);
+            GfxLine(fb, cx + 5, y + 4, x + d, y + 12, ink);
+            GfxLine(fb, cx, y + 16, cx + 5, y + 12, ink);
+            GfxLine(fb, cx + 5, y + 12, x + d, y + 4, ink);
+        }
+        static const char *const BT[] = { "1", "2", "3" };
+        lab = BT[c - KBD_CONN_BT_1];
+        x += 13;
+    } else if (c == KBD_CONN_2_4_GHZ) {
+        /* signal bars */
+        GfxFillRect(fb, x,     y + 10, 3, 6,  ink);
+        GfxFillRect(fb, x + 5, y + 6,  3, 10, ink);
+        GfxFillRect(fb, x + 10, y + 2, 3, 14, ink);
+        lab = "2.4G";
+        x += 17;
+    } else {
+        /* USB plug: two prongs, the plug body, the cable */
+        GfxFillRect(fb, x + 2, y,      2, 4, ink);
+        GfxFillRect(fb, x + 6, y,      2, 4, ink);
+        GfxFillRect(fb, x,     y + 4, 10, 7, ink);
+        GfxFillRect(fb, x + 4, y + 11, 2, 5, ink);
+        lab = "USB";
+        x += 14;
+    }
+    GfxDrawText(fb, f, x, y + 1, lab, ink);   /* caps centred on the icon */
 }
 
 static void draw_badges(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, GfxColor bg)
 {
-    u8 b = badge_state();
+    u8 b = badge_state() & 3u;
     if (!b) return;
     const GfxFont *f = &font_montserrat_14;
     const char *lab[2]; int n = 0;
@@ -950,6 +995,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         }
     }
     draw_badges(fb, x0, y0, W, H, ink, bg);
+    draw_conn(fb, x0, y0, H, ink);
 }
 
 static int neon_tick(void *data)

@@ -27,7 +27,7 @@ MAGIC = 0x54494741
 VARS = {"g_kbd_layout": "B", "g_clock_fg": "H", "g_clock_bg": "H", "g_clock_12h": "B",
         "g_type_hold_ms": "H", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B"}
 LIMIT = {"g_kbd_layout": 4, "g_clock_12h": 1, "g_sleep_idx": 4, "g_type_hold_ms": 5000,
-         "g_focus_min": 90, "g_type_echo": 1}
+         "g_focus_min": 90, "g_type_echo": 2}
 STATS_SIZE = 72          # sizeof(stats_t) in firmware/app/stats.h
 STATS_MAGIC = 0x53544154
 

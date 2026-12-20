@@ -64,8 +64,8 @@ the Mac app and the installer.
   `ENTER`, `BKSP` or `F5`.
 - **Five keyboard layouts**, so the echo matches what is printed on your keys:
   QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE and AZERTY FR, including accented
-  characters such as `é è ç à ù ü ö ä ß`. The echo can be switched off
-  (**Type Screen** in the settings).
+  characters such as `é è ç à ù ü ö ä ß`. Show it on the clock page only, on
+  all pages, or switch it off (**Type Screen** in the settings).
 - **Focus timer**: its own page. Choose the length with ← and →, start, pause
   and resume with Fn+Enter, stop with Esc. The clock page shows the minutes
   left; when the time is up the screen wakes and says it is time for a break.
@@ -125,23 +125,29 @@ When it says `Done: the Tiga screen is running.` you are set.
 
 ### The pages
 
-Press **Fn+PgDn** and **Fn+PgUp** to move between the pages:
+Press **Fn+PgUp** for the next page and **Fn+PgDn** for the previous one:
 
 **Clock** → **Focus** → **Reminder** → **Settings** → **Stats** → back to **Clock**
 
-Typing shows the big key echo on the clock page only.
+Typing shows the big key echo on the clock page, or on every page if you set
+**Type Screen** to **All pages**. Keys a page uses itself (such as Esc and the
+arrows on the focus page) are never echoed.
 
 ### Keys at a glance
 
 | Keys | What it does |
 |---|---|
-| **Fn+PgDn** / **Fn+PgUp** | Next / previous page |
+| **Fn+PgUp** / **Fn+PgDn** | Next / previous page |
 | **←** / **→** on the focus page | Choose the timer length (while it is not running) |
 | **Fn+Enter** on the focus page | Start, pause, resume; dismiss "Time for a break" |
 | **Esc** on the focus page | Stop and reset the timer |
 | **Fn+Enter** | On the settings page: open the list. In the list: change the selected setting |
-| **Fn+PgDn** / **Fn+PgUp** in the list | Move the selection down / up |
-| **Done** row + **Fn+Enter** | Leave the list (Fn+Esc does not work for this on the TIGA) |
+| **Fn+PgUp** / **Fn+PgDn** in the list | Move the selection down / up |
+| **↓** or **→** on the settings page | Open the list |
+| **↑** / **↓** in the list | Move the selection |
+| **←** / **→** in the list | Previous / next choice for the selected row |
+| **Esc** in the list | Close the list (it also closes by itself after 20 seconds) |
+| **Done** row + **Fn+Enter** | Leave the list |
 | **Fn+Del** | Switch the screen off / on |
 | **Esc** | Dismiss a reminder that is going off and return to the clock |
 | Any key | Wake the screen after it went to sleep by itself |
@@ -153,9 +159,9 @@ once.
 
 ### Settings on the keyboard
 
-Go to the **Settings** page (Fn+PgUp twice from the clock) and press
-**Fn+Enter**. Move with Fn+PgUp / Fn+PgDn; each Fn+Enter steps the selected
-row to its next choice:
+Go to the **Settings** page (Fn+PgDn twice from the clock) and press
+**Fn+Enter** (or press ↓). Move with ↑ / ↓ (or Fn+PgUp / Fn+PgDn) and change
+the selected row with ← / → (or Fn+Enter for the next choice):
 
 | Setting | Choices |
 |---|---|
@@ -163,11 +169,12 @@ row to its next choice:
 | **Background** | Dark, Black, Slate, Navy, Forest, Plum |
 | **Time** | 24-hour, 12-hour |
 | **Layout** | QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE, AZERTY FR |
-| **Type Screen** | On, Off (show each key big on the clock page) |
+| **Type Screen** | Clock only, All pages, Off (show each key big) |
 | **Fade Effect** | Short, Normal, Long (how long a key stays on screen) |
 | **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
 
-Choose **Done** and press Fn+Enter to leave the list. Changes apply at once.
+Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
+also closes by itself after 20 seconds without a key. Changes apply at once.
 
 Settings live in the display's RAM, so they are lost when the keyboard is
 switched off. The Mac app remembers them and puts them back after every load;
@@ -193,7 +200,7 @@ What the menu offers:
 | **Colors...** | Text and background colour with a live preview; any colour, not only the presets |
 | **Time Format** | 24-hour or 12-hour |
 | **Keyboard Layout** | The five layouts |
-| **Show Typed Letters** | Type screen on or off |
+| **Show Typed Letters** | Clock page only, all pages, or off |
 | **Fade Effect** | How long a key stays on screen |
 | **Sync Time Now** | Set the keyboard's clock to the Mac's time (also done every 6 hours) |
 | **Reload Screen** | Load the screen onto the keyboard (after switching it on) |

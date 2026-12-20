@@ -14,6 +14,7 @@ void neon_page_step(int dir);        /* clock -> focus -> stats -> reminder -> s
 
 /* Focus timer page. */
 int  neon_on_focus_page(void);
+int  neon_on_clock_page(void);
 void neon_focus_press(void);         /* Fn+Enter: start / pause / resume / dismiss */
 void neon_focus_reset(void);         /* Esc */
 void neon_focus_adjust(int dir);     /* Left / Right: length, while idle */
@@ -33,7 +34,7 @@ int  neon_settings_active(void);
 void neon_settings_enter(void);
 void neon_settings_leave(void);
 void neon_settings_move(int dir);
-void neon_settings_change(void);
+void neon_settings_change(int dir);   /* +1 next choice, -1 previous */
 void neon_reminder_dismiss(void);
 int  neon_reminder_poll(void);      /* 1 once, when the reminder goes off */
 

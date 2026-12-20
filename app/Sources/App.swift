@@ -51,9 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { defaults.set(newValue, forKey: "statsBlob") }
     }
     private var restoreStats = false
-    /// Type screen: show each typed letter big on the keyboard (1) or not (0).
+    /// Type screen: show each typed letter big. 0 off, 1 clock page only, 2 every page.
     private var typeEcho: Int { defaults.object(forKey: "typeEcho") as? Int ?? 1 }
-    private var typeEchoItem: NSMenuItem!
+    private var typeEchoMenu: NSMenu!
+    /// Menu order (tag) -> firmware value.
+    private static let typeEchoChoices: [(String, Int)] = [("Clock Page Only", 1), ("All Pages", 2), ("Off", 0)]
     private var lastTimeSync = Date.distantPast
     private var backupTimer: Timer?
     private var pendingVars: [String: String] = [:]
@@ -128,7 +130,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         layoutItem.submenu = layoutMenu
         menu.addItem(layoutItem)
         durationMenu = choiceSubmenu(Self.durations.map { $0.0 }, #selector(pickDuration(_:)))
-        typeEchoItem = item("Show Typed Letters", #selector(toggleTypeEcho))
+        typeEchoMenu = choiceSubmenu(Self.typeEchoChoices.map { $0.0 }, #selector(pickTypeEcho(_:)))
+        let typeEchoItem = item("Show Typed Letters", nil, symbol: "character.cursor.ibeam")
+        typeEchoItem.submenu = typeEchoMenu
         menu.addItem(typeEchoItem)
         let durationItem = item("Fade Effect", nil, symbol: "timer")
         durationItem.submenu = durationMenu
@@ -168,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusLine.title = lastResult
         for it in layoutMenu.items { it.state = it.tag == layout ? .on : .off }
         for it in durationMenu.items { it.state = it.tag == duration ? .on : .off }
-        typeEchoItem.state = typeEcho == 1 ? .on : .off
+        for it in typeEchoMenu.items { it.state = Self.typeEchoChoices[it.tag].1 == typeEcho ? .on : .off }
         if let r = reminder {
             let f = DateFormatter()
             f.dateFormat = "HH:mm"
@@ -204,8 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         queueVars(durationVars())
     }
 
-    @objc private func toggleTypeEcho() {
-        defaults.set(typeEcho == 1 ? 0 : 1, forKey: "typeEcho")
+    @objc private func pickTypeEcho(_ sender: NSMenuItem) {
+        defaults.set(Self.typeEchoChoices[sender.tag].1, forKey: "typeEcho")
         queueVars(["g_type_echo": "\(typeEcho):u8"])
     }
 

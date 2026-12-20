@@ -246,18 +246,34 @@ static void handle_input(void)
                 else egg_pos = (ev.code == EGG_SEQ[0]) ? 1 : 0;
                 if (egg_pos == 8) { egg_pos = 0; neon_egg_show(); continue; }
             }
-            if (top == &s_neon_scr && neon_on_reminder_page()) {
-                if (ev.code == 0x29) neon_reminder_dismiss();   /* Esc */
-                continue;                    /* no typing echo on this page */
+            /* Keys a page uses itself are never echoed. Everything else is
+             * echoed on the clock page (Type Screen "Clock only") or on every
+             * page ("All pages"). */
+            if (top == &s_neon_scr && neon_on_reminder_page() && ev.code == 0x29) {
+                neon_reminder_dismiss();                         /* Esc */
+                continue;
             }
             if (top == &s_neon_scr && neon_on_focus_page()) {
-                if (ev.code == 0x29) neon_focus_reset();        /* Esc */
-                else if (ev.code == 0x50) neon_focus_adjust(-1); /* Left */
-                else if (ev.code == 0x4F) neon_focus_adjust(+1); /* Right */
-                continue;                    /* no typing echo on this page */
+                if (ev.code == 0x29) { neon_focus_reset();     continue; } /* Esc */
+                if (ev.code == 0x50) { neon_focus_adjust(-1);  continue; } /* Left */
+                if (ev.code == 0x4F) { neon_focus_adjust(+1);  continue; } /* Right */
             }
-            if (top == &s_neon_scr && (neon_on_settings_page() || neon_on_stats_page())) continue;
+            if (top == &s_neon_scr && neon_settings_active()) {
+                /* the open list: arrows move and change, Esc closes */
+                if (ev.code == 0x52) neon_settings_move(-1);        /* Up */
+                else if (ev.code == 0x51) neon_settings_move(+1);   /* Down */
+                else if (ev.code == 0x50) neon_settings_change(-1); /* Left */
+                else if (ev.code == 0x4F) neon_settings_change(+1); /* Right */
+                else if (ev.code == 0x29) neon_settings_leave();    /* Esc */
+                continue;
+            }
+            if (top == &s_neon_scr && neon_on_settings_page()
+                && (ev.code == 0x51 || ev.code == 0x4F)) {          /* Down / Right */
+                neon_settings_enter();
+                continue;
+            }
             if (top == &s_neon_scr && g_type_echo == 0u) continue;   /* echo off */
+            if (top == &s_neon_scr && g_type_echo == 1u && !neon_on_clock_page()) continue;
             if (top == &s_type_scr || top == &s_neon_scr) {
                 const char *lab = text_log_label(ev.code);
                 if (lab) {
@@ -300,20 +316,21 @@ static void handle_input(void)
         }
 
 
-        /* The clock screen has three pages: clock, reminder, settings.
-         * Fn+PgDn / Fn+PgUp step through them. On the settings page Fn+Enter
-         * steps into the list; from then on Fn+PgUp/PgDn move the selection,
-         * Fn+Enter changes the selected row and Fn+Esc steps back out. */
+        /* The clock screen's pages: clock, focus, reminder, settings, stats.
+         * Fn+PgUp goes to the next page and Fn+PgDn to the previous one. On the
+         * settings page Fn+Enter steps into the list; from then on Fn+PgUp
+         * moves the selection down and Fn+PgDn up, Fn+Enter changes the
+         * selected row and "Done" steps back out. */
         if (top == &s_neon_scr) {
             if (neon_settings_active()) {
-                if (lcd_code == KBD_LCD_UP)         neon_settings_move(-1);
-                else if (lcd_code == KBD_LCD_DOWN)  neon_settings_move(+1);
-                else if (lcd_code == KBD_LCD_ENTER) neon_settings_change();
+                if (lcd_code == KBD_LCD_UP)         neon_settings_move(+1);
+                else if (lcd_code == KBD_LCD_DOWN)  neon_settings_move(-1);
+                else if (lcd_code == KBD_LCD_ENTER) neon_settings_change(+1);
                 else if (lcd_code == KBD_LCD_BACK)  neon_settings_leave();
                 continue;
             }
-            if (lcd_code == KBD_LCD_UP)   { neon_page_step(-1); continue; }
-            if (lcd_code == KBD_LCD_DOWN) { neon_page_step(+1); continue; }
+            if (lcd_code == KBD_LCD_UP)   { neon_page_step(+1); continue; }
+            if (lcd_code == KBD_LCD_DOWN) { neon_page_step(-1); continue; }
             if (neon_on_settings_page()) {
                 if (lcd_code == KBD_LCD_ENTER) neon_settings_enter();
                 continue;

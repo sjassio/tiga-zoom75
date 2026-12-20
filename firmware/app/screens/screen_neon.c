@@ -184,6 +184,7 @@ static u8  s_pulse;           /* current pulse phase, for redraw-on-change */
 
 int neon_on_reminder_page(void) { return s_page == PAGE_REMIND; }
 int neon_on_focus_page(void)    { return s_page == PAGE_FOCUS; }
+int neon_on_clock_page(void)    { return s_page == PAGE_CLOCK; }
 int neon_on_stats_page(void)    { return s_page == PAGE_STATS; }
 
 /* ---- easter egg ---------------------------------------------------------
@@ -214,7 +215,8 @@ void neon_page_step(int dir)
 extern volatile u8 g_kbd_layout;
 extern volatile u8 g_sleep_idx;
 extern volatile u16 g_type_hold_ms, g_type_fade_ms;   /* defined further down */
-/* Type screen: 1 = show each typed letter big on the clock page, 0 = off. */
+/* Type screen: show each typed letter big. 0 = off, 1 = on the clock page
+ * only, 2 = on every page (except while a page uses the key itself). */
 volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
 
 #define SET_ROWS 8          /* seven settings + "Done" */
@@ -340,7 +342,7 @@ static const char *set_value(int row)
     case 1: i = set_color_idx(SET_BG, 6, (u16)g_clock_bg); return i < 0 ? "Custom" : SET_BG[i].name;
     case 2: return g_clock_12h ? "12-hour" : "24-hour";
     case 3: return LAYOUT[g_kbd_layout < 5 ? g_kbd_layout : 0];
-    case 4: return g_type_echo ? "On" : "Off";
+    case 4: return g_type_echo == 2u ? "All pages" : (g_type_echo ? "Clock only" : "Off");
     case 5: i = set_duration_idx(); return i < 0 ? "Custom" : DUR[i];
     case 6: return SLEEP[g_sleep_idx < 5 ? g_sleep_idx : 3];
     default: return "";
@@ -349,40 +351,65 @@ static const char *set_value(int row)
 
 int  neon_on_settings_page(void) { return s_page == PAGE_SET; }
 int  neon_settings_active(void)  { return s_page == PAGE_SET && s_set_active; }
-void neon_settings_enter(void)   { s_set_active = 1; s_set_sel = 0; GfxForceFullRedraw(); }
+/* The list closes by itself after this long without a key, so it is never
+ * left "holding" the arrow keys. */
+#define SET_IDLE_MS 20000u
+static u32 s_set_last_ms;
+void neon_settings_enter(void)
+{
+    s_set_active = 1; s_set_sel = 0; s_set_last_ms = fr_millis();
+    g_type_flash = 0;
+    GfxForceFullRedraw();
+}
 void neon_settings_leave(void)   { s_set_active = 0; GfxForceFullRedraw(); }
 
 void neon_settings_move(int dir)
 {
+    s_set_last_ms = fr_millis();
     s_set_sel = (u8)((s_set_sel + (dir > 0 ? 1 : SET_ROWS - 1)) % SET_ROWS);
     GfxForceFullRedraw();
 }
 
-/* Advance the selected row to its next choice. */
-void neon_settings_change(void)
+/* Step i through 0..n-1, wrapping, in direction dir (+1 / -1). */
+static int set_step(int i, int n, int dir) { return (i + (dir > 0 ? 1 : n - 1)) % n; }
+
+/* Change the selected row: dir +1 = next choice (Fn+Enter, Right arrow),
+ * -1 = previous choice (Left arrow). On "Done", Fn+Enter leaves the list. */
+void neon_settings_change(int dir)
 {
     int i;
+    s_set_last_ms = fr_millis();
     switch (s_set_sel) {
     case 0:
         i = set_color_idx(SET_FG, 6, (u16)g_clock_fg);
-        do { i = (i + 1) % 6; } while (SET_FG[i].rgb == (u16)g_clock_bg);
+        if (i < 0) i = 0;
+        do { i = set_step(i, 6, dir); } while (SET_FG[i].rgb == (u16)g_clock_bg);
         g_clock_fg = SET_FG[i].rgb;
         break;
     case 1:
         i = set_color_idx(SET_BG, 6, (u16)g_clock_bg);
-        do { i = (i + 1) % 6; } while (SET_BG[i].rgb == (u16)g_clock_fg);
+        if (i < 0) i = 0;
+        do { i = set_step(i, 6, dir); } while (SET_BG[i].rgb == (u16)g_clock_fg);
         g_clock_bg = SET_BG[i].rgb;
         break;
     case 2: g_clock_12h = g_clock_12h ? 0 : 1; break;
-    case 3: g_kbd_layout = (u8)((g_kbd_layout + 1u) % 5u); break;
-    case 4: g_type_echo = g_type_echo ? 0 : 1; break;
+    case 3: g_kbd_layout = (u8)set_step(g_kbd_layout < 5 ? g_kbd_layout : 0, 5, dir); break;
+    case 4: {
+        /* shown in the order Clock only, All pages, Off */
+        static const u8 ORDER[3] = { 1, 2, 0 };
+        int k = g_type_echo == 2u ? 1 : (g_type_echo ? 0 : 2);
+        g_type_echo = ORDER[set_step(k, 3, dir)];
+        break;
+    }
     case 5:
-        i = (set_duration_idx() + 1) % 3;
+        i = set_duration_idx();
+        if (i < 0) i = 1;
+        i = set_step(i, 3, dir);
         g_type_hold_ms = SET_HOLD[i];
         g_type_fade_ms = SET_FADE[i];
         break;
-    case 6: g_sleep_idx = (u8)((g_sleep_idx + 1u) % 5u); break;
-    default: s_set_active = 0; break;    /* "Done": step out of the list */
+    case 6: g_sleep_idx = (u8)set_step(g_sleep_idx < 5 ? g_sleep_idx : 3, 5, dir); break;
+    default: if (dir > 0) s_set_active = 0; break;   /* "Done": step out */
     }
     GfxForceFullRedraw();
 }
@@ -763,6 +790,14 @@ static void draw_record(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, G
                 s_rec_kind == STATS_REC_DAY ? "keys today" : "keys in 60 minutes", ink);
 }
 
+/* Does a typed letter show on the page that is up now? */
+static int echo_here(void)
+{
+    if (g_type_echo == 0u) return 0;
+    if (s_page == PAGE_CLOCK) return 1;
+    return g_type_echo == 2u && !(s_page == PAGE_SET && s_set_active);
+}
+
 static void neon_draw(GfxRenderingTile *tile, void *data)
 {
     (void)data;
@@ -778,6 +813,28 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         draw_type_rle(fb, EGG_TEXT, s_egg_phase ? blend565(ink, bg, 2, 3) : ink, bg);
         return;
     }
+    if (s_rec_kind) {
+        GfxFillTile(tile, bg);
+        draw_record(fb, x0, y0, W, H, ink, bg);
+        return;
+    }
+
+    /* While typing, the pressed key takes over the whole screen: no date, no
+     * battery, just the big fading letter. The framebuffer persists between
+     * frames, so only the first frame of a key press clears the screen; the
+     * fade frames just repaint the letter's pixels in the next colour. */
+    static u8 s_flash_clean;             /* fb holds only bg + the cached letter */
+    if (g_type_flash && echo_here()) {
+        GfxColor col = blend565(ink, bg, s_flash_level, FLASH_STEPS);
+        /* a new key press clears the screen first; fade frames just recolour */
+        if (!s_flash_clean || s_flash_new) GfxFillTile(tile, bg);
+        s_flash_new = 0;
+        draw_type_rle(fb, g_type_char, col, bg);
+        s_flash_clean = 1;
+        return;
+    }
+    s_flash_clean = 0;
+
     if (s_page == PAGE_REMIND) {
         GfxFillTile(tile, bg);
         draw_reminder_page(fb, x0, y0, W, H, ink, bg);
@@ -798,28 +855,6 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         draw_stats_page(fb, x0, y0, W, H, ink, bg);
         return;
     }
-    if (s_rec_kind) {
-        GfxFillTile(tile, bg);
-        draw_record(fb, x0, y0, W, H, ink, bg);
-        return;
-    }
-
-    /* While typing, the pressed key takes over the whole screen: no date, no
-     * battery, just the big fading letter. The framebuffer persists between
-     * frames, so only the first frame of a key press clears the screen; the
-     * fade frames just repaint the letter's pixels in the next colour. */
-    static u8 s_flash_clean;             /* fb holds only bg + the cached letter */
-    if (g_type_flash) {
-        GfxColor col = blend565(ink, bg, s_flash_level, FLASH_STEPS);
-        /* a new key press clears the screen first; fade frames just recolour */
-        if (!s_flash_clean || s_flash_new) GfxFillTile(tile, bg);
-        s_flash_new = 0;
-        draw_type_rle(fb, g_type_char, col, bg);
-        s_flash_clean = 1;
-        return;
-    }
-    s_flash_clean = 0;
-
     /* 1. background */
     GfxFillTile(tile, bg);
 
@@ -947,9 +982,36 @@ static int neon_tick(void *data)
         return 0;
     }
 
-    if (s_page == PAGE_SET) { g_type_flash = 0; return 0; }
+    if (s_set_active && s_page == PAGE_SET && now - s_set_last_ms >= SET_IDLE_MS) {
+        s_set_active = 0;
+        GfxForceFullRedraw();
+        return 1;
+    }
+
+    /* Typing flash, timed in milliseconds (not ticks) so it looks the same
+     * however fast the renderer runs: hold at full, then fade out. A key press
+     * sets g_type_flash to TYPE_FLASH_TICKS; we note the time and park it one
+     * below so the next press is recognisable. Redraw only when the fade
+     * level actually changes. When it ends, the page underneath is redrawn. */
+    if (g_type_flash && echo_here()) {
+        if (g_type_flash >= TYPE_FLASH_TICKS) {
+            g_type_flash = TYPE_FLASH_TICKS - 1;
+            s_flash_t0 = now; s_flash_new = 1; s_flash_level = FLASH_STEPS;
+            return 1;
+        }
+        u32 el = now - s_flash_t0;
+        u32 hold = g_type_hold_ms, fade = g_type_fade_ms ? g_type_fade_ms : 1;
+        int level = FLASH_STEPS;
+        if (el >= hold + fade) level = 0;
+        else if (el > hold) level = (int)((hold + fade - el) * FLASH_STEPS / fade);
+        if (level <= 0) { g_type_flash = 0; GfxForceFullRedraw(); return 1; }
+        if (level != s_flash_level) { s_flash_level = (u8)level; return 1; }
+        return 0;
+    }
+    g_type_flash = 0;
+
+    if (s_page == PAGE_SET) return 0;
     if (s_page == PAGE_REMIND) {
-        g_type_flash = 0;
         u8 phase = s_alerting ? (u8)((now / 500u) & 1u) : 0u;
         if (phase != s_pulse) { s_pulse = phase; return 1; }
         return 0;
@@ -962,7 +1024,6 @@ static int neon_tick(void *data)
     }
 
     if (s_page == PAGE_FOCUS) {
-        g_type_flash = 0;
         static u32 s_shown_sec = 0xFFFFFFFFu;
         u32 sec = (focus_left_ms() + 999u) / 1000u;
         u8 phase = (s_focus == FOCUS_DONE) ? (u8)((now / 500u) & 1u) : 0u;
@@ -973,32 +1034,9 @@ static int neon_tick(void *data)
         return 0;
     }
     if (s_page == PAGE_STATS) {
-        g_type_flash = 0;
         static u32 s_stats_key = 0xFFFFFFFFu;
         u32 k = g_stats.today * 31u + wpm_current() * 7u + (u32)stats_hour_now() + stats_last60() * 131u;
         if (k != s_stats_key) { s_stats_key = k; return 1; }
-        return 0;
-    }
-
-    /* Typing flash, timed in milliseconds (not ticks) so it looks the same
-     * however fast the renderer runs: hold at full, then fade out. A key press
-     * sets g_type_flash to TYPE_FLASH_TICKS; we note the time and park it one
-     * below so the next press is recognisable. Redraw only when the fade
-     * level actually changes. */
-    if (g_type_flash) {
-        u32 now = fr_millis();
-        if (g_type_flash >= TYPE_FLASH_TICKS) {
-            g_type_flash = TYPE_FLASH_TICKS - 1;
-            s_flash_t0 = now; s_flash_new = 1; s_flash_level = FLASH_STEPS;
-            return 1;
-        }
-        u32 el = now - s_flash_t0;
-        u32 hold = g_type_hold_ms, fade = g_type_fade_ms ? g_type_fade_ms : 1;
-        int level = FLASH_STEPS;
-        if (el >= hold + fade) level = 0;
-        else if (el > hold) level = (int)((hold + fade - el) * FLASH_STEPS / fade);
-        if (level <= 0) { g_type_flash = 0; return 1; }
-        if (level != s_flash_level) { s_flash_level = (u8)level; return 1; }
         return 0;
     }
 

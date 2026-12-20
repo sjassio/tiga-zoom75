@@ -175,7 +175,7 @@ volatile u8  g_remind_armed __attribute__((used));   /* 1 = waiting for its time
 volatile u8  g_remind_now   __attribute__((used));   /* host: show it right away   */
 
 /* Pages of the clock screen, in Fn+PgDn order. */
-enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_REMIND, PAGE_STATS, PAGE_SET, PAGE_COUNT };   /* Fn+PgDn order */
+enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_REMIND, PAGE_SET, PAGE_STATS, PAGE_COUNT };   /* Fn+PgDn order */
 static u8  s_page;            /* PAGE_* */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
@@ -563,26 +563,30 @@ static u8 leet_now(void)
 
 /* ---- shared bits for the extra pages ----------------------------------- */
 
-/* Number with a thin space every three digits: 12 345. Returns length. */
+/* Number with a dot every three digits: 12.345. Returns length. */
 static int fmt_num(char *b, u32 v)
 {
     char t[12]; int n = u2s(t, v), m = 0;
     for (int i = 0; i < n; i++) {
-        if (i && (n - i) % 3 == 0) b[m++] = ' ';
+        if (i && (n - i) % 3 == 0) b[m++] = '.';
         b[m++] = t[i];
     }
     b[m] = 0;
     return m;
 }
 
-/* Big digits (the clock font has only 0-9 and ':'): groups of three with a
- * gap instead of a space. Returns the width; draws only when fb is set. */
+/* Big digits with a dot every three digits: 12.345. The clock font has only
+ * 0-9 and ':', so the dot is drawn as a small square on the baseline.
+ * Returns the width; draws only when fb is set. */
 static int big_num(GfxFb *fb, int x, int y, u32 v, GfxColor c)
 {
     const GfxFont *f = &font_montserrat_64_bold;
     char t[12]; int n = u2s(t, v), w = 0;
     for (int i = 0; i < n; i++) {
-        if (i && (n - i) % 3 == 0) w += 12;
+        if (i && (n - i) % 3 == 0) {
+            if (fb) GfxFillRect(fb, x + w + 3, y + f->baseline - 10, 10, 10, c);
+            w += 16;
+        }
         char one[2] = { t[i], 0 };
         if (fb) GfxDrawText(fb, f, x + w, y, one, c);
         w += GfxTextWidth(f, one);

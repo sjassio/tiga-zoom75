@@ -127,7 +127,7 @@ When it says `Done: the Tiga screen is running.` you are set.
 
 Press **Fn+PgDn** and **Fn+PgUp** to move between the pages:
 
-**Clock** → **Focus** → **Reminder** → **Stats** → **Settings** → back to **Clock**
+**Clock** → **Focus** → **Reminder** → **Settings** → **Stats** → back to **Clock**
 
 Typing shows the big key echo on the clock page only.
 
@@ -153,7 +153,7 @@ once.
 
 ### Settings on the keyboard
 
-Go to the **Settings** page (Fn+PgUp from the clock) and press
+Go to the **Settings** page (Fn+PgUp twice from the clock) and press
 **Fn+Enter**. Move with Fn+PgUp / Fn+PgDn; each Fn+Enter steps the selected
 row to its next choice:
 

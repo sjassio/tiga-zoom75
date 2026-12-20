@@ -1,0 +1,275 @@
+# tiga-zoom75
+
+A custom screen for the display of the **Meletrix Zoom75 TIGA** keyboard: a clean
+clock, a big readable echo of every key you press, a reminder page and an
+on-screen settings menu, all driven from the keyboard itself. A small Mac menu
+bar app is included, but it is optional: everything can also be set on the
+keyboard.
+
+> **Nothing is flashed.** The screen is loaded into the display's RAM over
+> Bluetooth. Switch the keyboard off and on and the original screen is back,
+> exactly as it was. You load it again whenever you want it.
+
+The firmware is built on [meletricks](https://github.com/athdesk/meletricks) by
+athdesk, which does the hard part: running custom code on the display's
+FR8000 chip. This project adds the screens, the settings, the keyboard layouts,
+the Mac app and the installer.
+
+---
+
+## Contents
+
+- [What you get](#what-you-get)
+- [Install (first time)](#install-first-time)
+- [Using it](#using-it)
+  - [The three pages](#the-three-pages)
+  - [Keys at a glance](#keys-at-a-glance)
+  - [Settings on the keyboard](#settings-on-the-keyboard)
+  - [The Mac app (optional)](#the-mac-app-optional)
+  - [After switching the keyboard off](#after-switching-the-keyboard-off)
+- [Troubleshooting](#troubleshooting)
+- [Uninstall](#uninstall)
+- [For developers](#for-developers)
+- [Credits and license](#credits-and-license)
+
+---
+
+## What you get
+
+- **Clock**: large time, date at the top left, battery at the top right.
+  24-hour or 12-hour (AM/PM). Your own text and background colours.
+- **Typing echo**: every key you press appears full screen for a moment and
+  fades out. Letters show in capitals; symbol keys show both their legends
+  (for example `, <`); special keys show a short label such as `SPACE`,
+  `ENTER`, `BKSP` or `F5`.
+- **Five keyboard layouts**, so the echo matches what is printed on your keys:
+  QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE and AZERTY FR, including accented
+  characters such as `é è ç à ù ü ö ä ß`.
+- **Reminder page**: set a word and a time (from the Mac app). At that time the
+  screen jumps to the word and it pulses until you press Esc. The alarm runs on
+  the keyboard's own clock, so it also works when your Mac is asleep.
+- **Settings page** on the keyboard itself: colours, time format, layout, fade
+  effect and screen sleep.
+- **Screen on/off** with Fn+Del, like the original firmware.
+- The screen switches itself off after 5 minutes without typing (adjustable);
+  any key wakes it.
+
+## Install (first time)
+
+You need a Mac (macOS 12 or newer) with Bluetooth, and the keyboard switched on
+and near the Mac. You do **not** need Homebrew, Xcode or any developer tools.
+
+### Option A: double-click (easiest)
+
+1. On this GitHub page, click the green **Code** button, then **Download ZIP**.
+2. Open the downloaded ZIP so you get a `tiga-zoom75-main` folder.
+3. In that folder, **right-click `Install.command` and choose Open**, then click
+   **Open** again in the warning. (macOS warns about every script downloaded from
+   the internet. If there is no Open button: open **System Settings > Privacy &
+   Security**, scroll down and click **Open Anyway**.)
+4. A Terminal window opens and does the rest. It takes a few minutes.
+5. When macOS asks whether **"Tiga BLE"** may use Bluetooth, click **Allow**.
+
+### Option B: one command in Terminal
+
+Open **Terminal** (press Cmd+Space, type `Terminal`, press Enter), paste this
+line and press Enter:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sjassio/tiga-zoom75/main/install.sh | bash
+```
+
+### What the installer does
+
+- Installs [uv](https://docs.astral.sh/uv/), one small program that downloads
+  its own copy of Python, into `~/.local/bin`. (Skipped if you already have it.)
+- Puts Python, the Bluetooth libraries, the tools and the firmware in one
+  folder: `~/Library/Application Support/Tiga`. Nothing else on your Mac is
+  changed.
+- Creates a tiny helper app, **Tiga BLE**, in that folder. macOS only lets apps
+  use Bluetooth after you allow them, and this helper is what you allow.
+- Loads the screen onto the keyboard. This takes about **2 minutes**. The
+  display restarts once at the start; that is normal.
+
+When it says `Done: the Tiga screen is running.` you are set.
+
+## Using it
+
+### The three pages
+
+The custom screen has three pages. Press **Fn+PgDn** and **Fn+PgUp** to move
+between them:
+
+**Clock** → **Reminder** → **Settings** → back to **Clock**
+
+Typing shows the big key echo on the clock page. On the reminder and settings
+pages your typing is not shown.
+
+### Keys at a glance
+
+| Keys | What it does |
+|---|---|
+| **Fn+PgDn** / **Fn+PgUp** | Next / previous page (Clock, Reminder, Settings) |
+| **Fn+Enter** | On the settings page: open the list. In the list: change the selected setting |
+| **Fn+PgDn** / **Fn+PgUp** in the list | Move the selection down / up |
+| **Done** row + **Fn+Enter** | Leave the list (Fn+Esc does not work for this on the TIGA) |
+| **Fn+Del** | Switch the screen off / on |
+| **Esc** | Dismiss a reminder that is going off and return to the clock |
+| Any key | Wake the screen after it went to sleep by itself |
+
+A note on Fn+Del: the keyboard keeps track of whether the screen is on or off,
+and while it thinks the screen is off it does not send your key presses to the
+display. If typing ever stops showing up while the screen is on, press Fn+Del
+once.
+
+### Settings on the keyboard
+
+Go to the **Settings** page (Fn+PgDn twice from the clock) and press
+**Fn+Enter**. Move with Fn+PgUp / Fn+PgDn; each Fn+Enter steps the selected
+row to its next choice:
+
+| Setting | Choices |
+|---|---|
+| **Text** | White, Cyan, Green, Orange, Violet, Red |
+| **Background** | Dark, Black, Slate, Navy, Forest, Plum |
+| **Time** | 24-hour, 12-hour |
+| **Layout** | QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE, AZERTY FR |
+| **Fade Effect** | Short, Normal, Long (how long a key stays on screen) |
+| **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
+
+Choose **Done** and press Fn+Enter to leave the list. Changes apply at once.
+
+Settings live in the display's RAM, so they are lost when the keyboard is
+switched off. The Mac app remembers them and puts them back after every load;
+without the app you set them again on the keyboard.
+
+### The Mac app (optional)
+
+**Tiga Display** is a menu bar app (a keyboard icon at the top of the screen).
+It uses the same tools as the installer, so run the installer first.
+
+Get it from the [Releases](https://github.com/sjassio/tiga-zoom75/releases)
+page (`Tiga-Display.zip`), unzip it and move **Tiga Display** to your
+Applications folder. The app is not signed by Apple, so the first time:
+right-click it, choose **Open**, and confirm (or use **System Settings >
+Privacy & Security > Open Anyway**).
+
+What the menu offers:
+
+| Menu item | What it does |
+|---|---|
+| **Show Message...** / **Clear Message** | A line of text under the clock |
+| **Set Reminder...** / **Clear Reminder** | A word that takes over the screen at a set time |
+| **Colors...** | Text and background colour with a live preview; any colour, not only the presets |
+| **Time Format** | 24-hour or 12-hour |
+| **Keyboard Layout** | The five layouts |
+| **Fade Effect** | How long a key stays on screen |
+| **Reload Screen** | Load the screen onto the keyboard (after switching it on) |
+| **Reload Automatically on Connect** | Load it by itself whenever the keyboard shows up |
+
+Before reloading, the app reads the settings you changed on the keyboard, so
+changes made on either side are kept.
+
+### After switching the keyboard off
+
+Switching the keyboard off (or a flat battery) brings back the original screen.
+To get this one back:
+
+- **With the app**: choose **Reload Screen**, or turn on **Reload Automatically
+  on Connect** and it happens by itself.
+- **Without the app**: double-click **Load Tiga Screen** in
+  `~/Library/Application Support/Tiga`. (In Finder press Cmd+Shift+G and paste
+  that path. You can drag the file to your Dock for next time.)
+
+## Troubleshooting
+
+**The screen froze or shows nothing.** Switch the keyboard off and on. You get
+the original screen back; load this one again.
+
+**"Could not load the screen".** Check that Bluetooth is on and that **Tiga BLE**
+is allowed under **System Settings > Privacy & Security > Bluetooth**. Keep the
+keyboard close to the Mac. Loading over a screen that is already running
+restarts the display first; that is expected.
+
+**Typing does not show up.** Make sure you are on the clock page, and press
+Fn+Del once (see the note under [Keys at a glance](#keys-at-a-glance)).
+
+**The wrong character appears.** Pick your layout on the settings page or in
+the app.
+
+**Logs.** The last tool run is logged in
+`~/Library/Logs/TigaDisplay/ble-runner.log`.
+
+## Uninstall
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sjassio/tiga-zoom75/main/install.sh | bash -s -- --uninstall
+```
+
+This deletes `~/Library/Application Support/Tiga`. Also drag **Tiga Display**
+from Applications to the Trash if you installed it, and remove **Tiga BLE**
+from the Bluetooth list in System Settings if you like. uv stays in
+`~/.local/bin`; delete it there if you do not use it otherwise. The keyboard
+itself needs nothing: switch it off and on.
+
+## For developers
+
+```
+firmware/   the screen firmware (C, based on meletricks)
+tools/      Python tools: live settings, reminder, glyph generators
+app/        the Tiga Display menu bar app (Swift)
+prebuilt/   the firmware the installer loads
+install.sh  the installer
+```
+
+**Firmware.** Needs the Arm GNU toolchain (`arm-none-eabi-gcc`), for example
+from [developer.arm.com](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads).
+
+```bash
+cd firmware
+make BOARD=zoom75tiga
+arm-none-eabi-objcopy --strip-debug build/zoom75tiga/meletricks.elf ../prebuilt/meletricks.elf
+```
+
+The custom screen is `firmware/app/screens/screen_neon.c`. The big typing
+glyphs are pre-rendered on the Mac (the display is far too slow to scale fonts)
+by `tools/gen_type_rle.py`, which writes `firmware/app/screens/type_rle.c`.
+`tools/gen_clock_bold.py` makes the bold clock digits.
+See [firmware/README.md](firmware/README.md) for how meletricks works.
+
+**Mac app.** Needs the Xcode Command Line Tools (`xcode-select --install`).
+
+```bash
+app/build.sh --install
+```
+
+**Live tools.** Every tool runs through the Bluetooth helper, for example:
+
+```bash
+T="$HOME/Library/Application Support/Tiga"
+open -W -n "$T/Tiga BLE.app" --args "$T/tools/set_text.py" "Hello"
+open -W -n "$T/Tiga BLE.app" --args "$T/tools/set_reminder.py" --text "Lunch" --at 12:30
+open -W -n "$T/Tiga BLE.app" --args "$T/tools/get_vars.py"
+cat ~/Library/Logs/TigaDisplay/ble-runner.log
+```
+
+The tools write variables of the running firmware over the display's Bluetooth
+memory service, looking up their addresses in
+`firmware/meletricks.loaded.elf`, the copy of the build that is actually
+running.
+
+**Privacy.** The display only ever needs the key you just pressed. The raw
+packet log of the meletricks SDK, which would record every key press, is
+compiled out (`KBD_PKT_LOG` in `firmware/sdk/src/kbd_event.c`).
+
+## Credits and license
+
+- [meletricks](https://github.com/athdesk/meletricks) by athdesk: the SDK,
+  graphics library, loader and the bundled bitmap fonts.
+- The big typing glyphs are rendered from the Avenir Next system font of macOS.
+
+Licensed under the **GNU General Public License v2.0**, the license of
+meletricks. See [LICENSE](LICENSE).
+
+This project is not affiliated with Meletrix or Wuque Studio. Use it at your own
+risk.

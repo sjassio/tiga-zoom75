@@ -34,8 +34,25 @@ the Mac app and the installer.
 
 ---
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Clock with connection and today's keys](docs/screens/clock.png) | ![Clock with a running focus timer and Caps Lock on](docs/screens/clock-focus.png) |
+| **Clock**: connection, today's keys, battery | **Clock** with a focus timer running and Caps Lock on |
+| ![Typing echo](docs/screens/typing.png) | ![Focus timer](docs/screens/focus.png) |
+| **Typing echo**: every key, big, in your layout | **Focus timer** with its own controls |
+| ![Reminder](docs/screens/reminder.png) | ![Settings](docs/screens/settings.png) |
+| **Reminder** going off | **Settings** on the keyboard itself |
+| ![Typing stats](docs/screens/stats.png) | ![New record](docs/screens/record.png) |
+| **Typing stats**: today, per hour, records | **NEW RECORD** when you beat your best |
+
+These are rendered on a Mac from the firmware's own drawing code, with sample
+numbers; on the keyboard they look the same.
+
 ## Contents
 
+- [Screenshots](#screenshots)
 - [What you get](#what-you-get)
 - [Install (first time)](#install-first-time)
 - [Using it](#using-it)

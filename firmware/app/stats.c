@@ -161,6 +161,27 @@ static u32 wslot_now(void)
 static u32 s_type_prev_ms;
 static u8  s_type_have_prev;
 static u32 s_type_rem_ms;           /* typing time not yet in whole 100 ms */
+/* The burst being typed now: held back until it has lasted
+ * STATS_WPM_BURST_MS, so a few quick keys do not count. */
+static u32 s_burst_keys, s_burst_ms;
+static u8  s_burst_ok;
+
+static void wpm_add(u32 keys, u32 ms)
+{
+    min_advance();
+    u32 k = s_min_now % 60u;
+    s_wmin_keys[k] = (u16)(s_wmin_keys[k] + keys > 0xFFFFu ? 0xFFFFu : s_wmin_keys[k] + keys);
+    s_wmin_ms[k]   = (u16)(s_wmin_ms[k] + ms > 0xFFFFu ? 0xFFFFu : s_wmin_ms[k] + ms);
+
+    u32 slot = wslot_now();
+    if (!slot) return;
+    u32 h = slot % 24u;
+    u32 t = s_type_rem_ms + ms;
+    s_type_rem_ms = t % 100u;
+    u32 nk = g_stats.wkeys[h] + keys, nt = g_stats.wtime[h] + t / 100u;
+    g_stats.wkeys[h] = (u16)(nk > 0xFFFFu ? 0xFFFFu : nk);
+    g_stats.wtime[h] = (u16)(nt > 0xFFFFu ? 0xFFFFu : nt);
+}
 
 void stats_type_key(u32 t_ms)
 {
@@ -168,20 +189,16 @@ void stats_type_key(u32 t_ms)
     int counted = s_type_have_prev && gap <= STATS_WPM_GAP_MS;
     s_type_prev_ms = t_ms;
     s_type_have_prev = 1;
-    if (!counted) return;              /* first key after a pause: no time */
-
-    min_advance();
-    u32 k = s_min_now % 60u;
-    if (s_wmin_keys[k] < 0xFFFFu) s_wmin_keys[k]++;
-    if (s_wmin_ms[k] + gap <= 0xFFFFu) s_wmin_ms[k] = (u16)(s_wmin_ms[k] + gap);
-
-    u32 slot = wslot_now();
-    if (!slot) return;
-    u32 h = slot % 24u;
-    u32 t = s_type_rem_ms + gap;
-    s_type_rem_ms = t % 100u;
-    if (g_stats.wkeys[h] < 0xFFFFu) g_stats.wkeys[h]++;
-    if (g_stats.wtime[h] + t / 100u <= 0xFFFFu) g_stats.wtime[h] = (u16)(g_stats.wtime[h] + t / 100u);
+    if (!counted) {                    /* first key after a pause: a new burst */
+        s_burst_keys = 0; s_burst_ms = 0; s_burst_ok = 0;
+        return;
+    }
+    if (s_burst_ok) { wpm_add(1u, gap); return; }
+    s_burst_keys++;
+    s_burst_ms += gap;
+    if (s_burst_ms < STATS_WPM_BURST_MS) return;   /* too short so far */
+    s_burst_ok = 1;                    /* long enough: count all of it */
+    wpm_add(s_burst_keys, s_burst_ms);
 }
 
 /* (keys / 5) per minute of typing time; avoids overflow and 64-bit divides */

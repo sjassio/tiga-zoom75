@@ -25,18 +25,22 @@ CHAR_R = "02f00000-0000-0000-0000-00000000ff00"
 ELF = LOADED_ELF   # the build that is running (see tiga_paths.py)
 MAGIC = 0x54494741
 VARS = {"g_kbd_layout": "B", "g_clock_fg": "H", "g_clock_bg": "H", "g_clock_12h": "B",
-        "g_type_hold_ms": "H", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B"}
+        "g_type_hold_ms": "H", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B",
+        "g_wpm_avg_hours": "B"}
+OPTIONAL = {"g_wpm_avg_hours"}   # not in older builds
 LIMIT = {"g_kbd_layout": 4, "g_clock_12h": 1, "g_sleep_idx": 4, "g_type_hold_ms": 5000,
-         "g_focus_min": 90, "g_type_echo": 2}
-STATS_SIZE = 72          # sizeof(stats_t) in firmware/app/stats.h
+         "g_focus_min": 90, "g_type_echo": 2, "g_wpm_avg_hours": 24}
 STATS_MAGIC = 0x53544154
 
 
 async def main():
     with open(ELF, "rb") as f:
-        syms = {s.name: s["st_value"] for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
-                if s.name in VARS or s.name in ("g_vars_magic", "g_stats")}
-    if "g_vars_magic" not in syms or any(v not in syms for v in VARS):
+        found = {s.name: s for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
+                 if s.name in VARS or s.name in ("g_vars_magic", "g_stats")}
+    syms = {n: s["st_value"] for n, s in found.items()}
+    # sizeof(stats_t) of the running build: 72 bytes, 172 with the average WPM
+    stats_size = found["g_stats"]["st_size"] if "g_stats" in found else 0
+    if "g_vars_magic" not in syms or any(v not in syms for v in VARS if v not in OPTIONAL):
         print("vars none")
         return
     print("scanning for the display...")
@@ -61,19 +65,21 @@ async def main():
             print("vars none")
             return
         for name, fmt in VARS.items():
+            if name not in syms:
+                continue
             raw = await read(client, syms[name])
             out[name] = struct.unpack("<" + fmt, raw[:struct.calcsize(fmt)])[0]
         stats = b""
         if "g_stats" in syms:
-            for off in range(0, STATS_SIZE, 16):
+            for off in range(0, stats_size, 16):
                 stats += (await read(client, syms["g_stats"] + off))[:16]
-            stats = stats[:STATS_SIZE]
-    if any(out[k] > lim for k, lim in LIMIT.items()):
+            stats = stats[:stats_size]
+    if any(out.get(k, 0) > lim for k, lim in LIMIT.items()):
         print(f"out of range {out}")
         print("vars none")
         return
     line = "vars " + " ".join(f"{k}={v}" for k, v in out.items())
-    if len(stats) == STATS_SIZE and struct.unpack_from("<I", stats)[0] == STATS_MAGIC:
+    if stats_size and len(stats) == stats_size and struct.unpack_from("<I", stats)[0] == STATS_MAGIC:
         line += " stats=" + stats.hex()
     print(line)
 

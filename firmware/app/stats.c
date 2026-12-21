@@ -11,6 +11,10 @@ static u32 s_hour_rec_ms;       /* last 60-minute record shown (fr_millis); 0 = 
  * saved across reloads: it only feeds "last 60 min" and its record. */
 static u16 s_min[60];
 static u32 s_min_now;           /* minute number (fr_millis / 60000) of the newest slot */
+/* The same ring for the average WPM over the last hour: typing keys and
+ * their typing time (ms) per minute. */
+static u16 s_wmin_keys[60];
+static u16 s_wmin_ms[60];
 
 static void min_advance(void)
 {
@@ -18,7 +22,10 @@ static void min_advance(void)
     if (m == s_min_now) return;
     u32 gap = m - s_min_now;
     if (gap > 60u) gap = 60u;
-    for (u32 i = 1; i <= gap; i++) s_min[(s_min_now + i) % 60u] = 0;
+    for (u32 i = 1; i <= gap; i++) {
+        u32 k = (s_min_now + i) % 60u;
+        s_min[k] = 0; s_wmin_keys[k] = 0; s_wmin_ms[k] = 0;
+    }
     s_min_now = m;
 }
 
@@ -57,6 +64,7 @@ static int roll(void)
         g_stats.best_day = 0;
         g_stats.best_hour = 0;
         g_stats.yesterday = 0;
+        g_stats.wslot = 0;
     }
     if (g_stats.year != rt.year || g_stats.month != rt.month || g_stats.day != rt.day) {
         u32 carried = 0;
@@ -71,6 +79,7 @@ static int roll(void)
         g_stats.month = (u8)rt.month;
         g_stats.day   = (u8)rt.day;
         s_day_done = 0;
+        s_record = 0;            /* a record not shown yet belongs to yesterday */
     }
     return (int)rt.hour;
 }
@@ -120,4 +129,78 @@ u8 stats_take_record(void)
     u8 r = s_record;
     s_record = 0;
     return r;
+}
+
+/* ---- average WPM ---------------------------------------------------------
+ * Typing keys and typing time per hour, in g_stats so they survive a reload
+ * (24-hour average), and per minute (average over the last hour). */
+
+/* Hour number of now (days since 1970 * 24 + hour), or 0 when the display's
+ * clock has not been set. Brings the hour ring up to it. */
+static u32 wslot_now(void)
+{
+    lcd_rtc_live_t rt;
+    lcd_rtc_get_live(&rt);
+    if (!rt.year || !rt.month || !rt.day || rt.hour > 23u) return 0;
+    s32 d = days_from_civil(rt.year, rt.month, rt.day);
+    if (d <= 0) return 0;
+    u32 slot = (u32)d * 24u + rt.hour;
+    u32 last = g_stats.wslot;
+    if (last == 0u || slot - last >= 24u || last - slot >= 24u) {
+        /* empty, a day or more since the last key, or the clock moved far */
+        for (int i = 0; i < 24; i++) { g_stats.wkeys[i] = 0; g_stats.wtime[i] = 0; }
+    } else if (slot > last) {
+        for (u32 h = last + 1u; h <= slot; h++) {
+            g_stats.wkeys[h % 24u] = 0; g_stats.wtime[h % 24u] = 0;
+        }
+    }                                  /* a little back (clock set): keep */
+    g_stats.wslot = slot;
+    return slot;
+}
+
+static u32 s_type_prev_ms;
+static u8  s_type_have_prev;
+static u32 s_type_rem_ms;           /* typing time not yet in whole 100 ms */
+
+void stats_type_key(u32 t_ms)
+{
+    u32 gap = t_ms - s_type_prev_ms;
+    int counted = s_type_have_prev && gap <= STATS_WPM_GAP_MS;
+    s_type_prev_ms = t_ms;
+    s_type_have_prev = 1;
+    if (!counted) return;              /* first key after a pause: no time */
+
+    min_advance();
+    u32 k = s_min_now % 60u;
+    if (s_wmin_keys[k] < 0xFFFFu) s_wmin_keys[k]++;
+    if (s_wmin_ms[k] + gap <= 0xFFFFu) s_wmin_ms[k] = (u16)(s_wmin_ms[k] + gap);
+
+    u32 slot = wslot_now();
+    if (!slot) return;
+    u32 h = slot % 24u;
+    u32 t = s_type_rem_ms + gap;
+    s_type_rem_ms = t % 100u;
+    if (g_stats.wkeys[h] < 0xFFFFu) g_stats.wkeys[h]++;
+    if (g_stats.wtime[h] + t / 100u <= 0xFFFFu) g_stats.wtime[h] = (u16)(g_stats.wtime[h] + t / 100u);
+}
+
+/* (keys / 5) per minute of typing time; avoids overflow and 64-bit divides */
+static u32 wpm_of(u32 keys, u32 ms)
+{
+    if (ms < STATS_WPM_MIN_MS || keys == 0u) return STATS_WPM_NONE;
+    if (keys < 300000u) return keys * 12000u / ms;
+    return keys * 12u / (ms / 1000u);
+}
+
+u32 stats_wpm_avg(int hours)
+{
+    u32 keys = 0, ms = 0;
+    if (hours <= 1) {
+        min_advance();
+        for (int i = 0; i < 60; i++) { keys += s_wmin_keys[i]; ms += s_wmin_ms[i]; }
+    } else {
+        if (!wslot_now()) return STATS_WPM_NONE;
+        for (int i = 0; i < 24; i++) { keys += g_stats.wkeys[i]; ms += g_stats.wtime[i] * 100u; }
+    }
+    return wpm_of(keys, ms);
 }

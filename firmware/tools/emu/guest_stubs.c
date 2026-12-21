@@ -51,3 +51,9 @@ void __aeabi_memclr8(void *dst, u32 n) { memset(dst, 0, n); }
 
 __attribute__((section(".emu_entry"), used, naked))
 void _emu_entry(void) { __asm__("bx lr"); }
+
+/* SDK calls the emulator does not model: the raw UART packet hook (Fn+Del)
+ * and setting the display's clock. Harmless no-ops here. */
+typedef void (*emu_raw_cb_t)(u8 opcode, u16 len, const u8 *payload, u8 csum_ok);
+void kbd_event_set_raw_callback(emu_raw_cb_t cb) { (void)cb; }
+void fw_rtc_set(u32 packed) { (void)packed; }

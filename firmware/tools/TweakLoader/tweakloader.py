@@ -31,9 +31,9 @@ import capstone
 import capstone.arm
 from bleak import BleakClient, BleakScanner
 from elftools.elf.elffile import ELFFile
-from keystone import KS_ARCH_ARM, KS_MODE_THUMB, Ks
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from thumb_asm import asm as _thumb_asm  # replaces Keystone (no Apple Silicon wheel)
 try:
     import reloc as _reloc
 except ImportError:
@@ -104,11 +104,8 @@ _IGNORED_SECTIONS = {
 }
 _SHF_ALLOC = 0x2
 
-_ks = Ks(KS_ARCH_ARM, KS_MODE_THUMB)
-
 def _asm(src: str, addr: int = 0) -> bytes:
-    encoding, _ = _ks.asm(src, addr=addr)
-    return bytes(encoding)
+    return _thumb_asm(src, addr=addr)
 
 def _valid_code_addr(addr: int) -> bool:
     addr &= ~1

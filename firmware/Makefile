@@ -139,8 +139,8 @@ clean:
 #   make upload DEVICE_FILTER="my kbd"   # different name substring
 #   make upload DEVICE=AA:BB:CC:DD:EE:FF # explicit address, skip scan
 #
-# Requires keystone-engine, capstone, bleak, pyelftools.  On macOS the
-# keystone wheel needs libkeystone too: `brew install keystone`.
+# Requires capstone, bleak, pyelftools (the stubs are assembled by
+# tools/TweakLoader/thumb_asm.py; Keystone is no longer needed).
 
 DEVICE_FILTER ?= ZOOM TKL
 DEVICE        ?=

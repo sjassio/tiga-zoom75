@@ -284,15 +284,11 @@ is allowed under **System Settings > Privacy & Security > Bluetooth**. Keep the
 keyboard close to the Mac. Loading over a screen that is already running
 restarts the display first; that is expected.
 
-**"No module named 'distutils'" while loading.** An install made before
-this fix misses one Python package. Run the installer again (it adds it), or
-add it by hand and load again:
-
-```bash
-T="$HOME/Library/Application Support/Tiga"
-"$(command -v uv || echo "$HOME/.local/bin/uv")" pip install --python "$T/venv/bin/python" setuptools
-"$T/Load Tiga Screen.command"
-```
+**"No module named 'distutils'" or "fail to load the dynamic library".**
+Older versions of the installer used Keystone, which does not work on every
+Mac (Apple Silicon in particular). The loader no longer needs it: get the
+latest version and run the installer again (`bash install.sh`, or Option A /
+Option B above).
 
 **Typing does not show up.** Make sure you are on the clock page, and press
 Fn+Del once (see the note under [Keys at a glance](#keys-at-a-glance)).

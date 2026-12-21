@@ -22,9 +22,9 @@ set -euo pipefail
 REPO="sjassio/tiga-zoom75"
 TIGA_HOME="${TIGA_HOME:-$HOME/Library/Application Support/Tiga}"
 LOG="$HOME/Library/Logs/TigaDisplay/ble-runner.log"
-# setuptools: keystone-engine 0.9.2 still imports distutils to find its library,
-# and Python 3.12 dropped distutils; setuptools brings it back.
-PY_PACKAGES=(bleak pyelftools keystone-engine capstone pillow setuptools)
+# No Keystone: the loader has its own small assembler (thumb_asm.py), because
+# keystone-engine has no Apple Silicon build and failed to load there.
+PY_PACKAGES=(bleak pyelftools capstone pillow)
 
 say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -67,7 +67,8 @@ mkdir -p "$TIGA_HOME/tools" "$TIGA_HOME/firmware" "$(dirname "$LOG")"
 
 # ---- 4. Tools and firmware ---------------------------------------------------
 cp "$SRC"/tools/*.py "$TIGA_HOME/tools/"
-cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py "$TIGA_HOME/tools/"
+cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py \
+   "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$TIGA_HOME/tools/"
 cp "$SRC/prebuilt/meletricks.elf" "$TIGA_HOME/firmware/meletricks.elf"
 
 # ---- 5. Bluetooth helper ----------------------------------------------------

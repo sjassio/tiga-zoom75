@@ -48,7 +48,6 @@ brew install arm-none-eabi-gcc           # macOS
 
 # Loader dependencies
 pip install -r tools/TweakLoader/requirements.txt
-brew install keystone
 ```
 
 ### Build

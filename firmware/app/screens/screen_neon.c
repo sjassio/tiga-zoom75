@@ -181,6 +181,7 @@ static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
 static u8  s_alerting;        /* reminder went off and is not dismissed yet */
 static u8  s_pulse;           /* current pulse phase, for redraw-on-change */
+static u8  s_alert_fndel;     /* hint "Fn+Del" instead of Esc / Fn+Enter */
 
 int neon_on_reminder_page(void) { return s_page == PAGE_REMIND; }
 int neon_on_focus_page(void)    { return s_page == PAGE_FOCUS; }
@@ -198,7 +199,7 @@ int  neon_egg_active(void) { return s_egg; }
 void neon_egg_show(void)   { s_egg = 1; g_type_flash = 0; GfxForceFullRedraw(); }
 void neon_egg_hide(void)   { s_egg = 0; g_type_flash = 0; GfxForceFullRedraw(); }
 
-/* dir > 0: next page, dir < 0: previous. clock -> focus -> stats -> reminder -> settings. */
+/* dir > 0: next page, dir < 0: previous. clock -> focus -> reminder -> settings -> stats. */
 void neon_page_step(int dir)
 {
     s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
@@ -208,8 +209,9 @@ void neon_page_step(int dir)
 }
 
 /* ---- settings page -----------------------------------------------------
- * Third page. Fn+Enter steps into the list, Fn+PgUp/PgDn move the selection,
- * Fn+Enter on a row advances it to its next choice, Fn+Esc steps out again.
+ * Fourth page. Fn+Enter (or Down / Right) opens the list; Up/Down or
+ * Fn+PgUp/PgDn move the selection, Left/Right or Fn+Enter change the row,
+ * Esc or "Done" closes it.
  * It edits the same variables the Mac app writes over BLE, so the app can read
  * them back (tools/get_vars.py) and keep its own copy in step. */
 extern volatile u8 g_kbd_layout;
@@ -218,8 +220,10 @@ extern volatile u16 g_type_hold_ms, g_type_fade_ms;   /* defined further down */
 /* Type screen: show each typed letter big. 0 = off, 1 = on the clock page
  * only, 2 = on every page (except while a page uses the key itself). */
 volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
+/* Average WPM on the stats page: over the last 1 or 24 hours. Host-pokeable. */
+volatile u8 g_wpm_avg_hours __attribute__((used)) = 1;
 
-#define SET_ROWS 8          /* seven settings + "Done" */
+#define SET_ROWS 9          /* eight settings + "Done" */
 #define SET_VISIBLE 7       /* rows that fit on screen; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
 static const SetColor SET_FG[] = {      /* same presets as the app */
@@ -230,8 +234,7 @@ static const SetColor SET_BG[] = {
     { "Dark", 0x0842 }, { "Black", 0x0000 }, { "Slate", 0x01A8 },
     { "Navy", 0x0008 }, { "Forest", 0x0280 }, { "Plum", 0x2805 },
 };
-/* Fade Effect: Short, Normal, Long, Off. Off (hold = fade = 0) turns the big
- * typing letters off altogether. */
+/* Fade Effect: Short, Normal, Long (Type Screen turns the letters off). */
 static const u16 SET_HOLD[] = { 150, 350, 600 };
 static const u16 SET_FADE[] = { 250, 450, 700 };
 
@@ -275,6 +278,7 @@ static u32 focus_left_ms(void)
 void neon_focus_press(void)
 {
     u32 now = fr_millis();
+    s_alert_fndel = 0;
     switch (s_focus) {
     case FOCUS_IDLE:  s_focus = FOCUS_RUN;   s_focus_end = now + focus_total_ms(); break;
     case FOCUS_RUN:   s_focus_left = focus_left_ms(); s_focus = FOCUS_PAUSE;      break;
@@ -345,6 +349,7 @@ static const char *set_value(int row)
     case 4: return g_type_echo == 2u ? "All pages" : (g_type_echo ? "Clock only" : "Off");
     case 5: i = set_duration_idx(); return i < 0 ? "Custom" : DUR[i];
     case 6: return SLEEP[g_sleep_idx < 5 ? g_sleep_idx : 3];
+    case 7: return g_wpm_avg_hours > 1u ? "24 hours" : "1 hour";
     default: return "";
     }
 }
@@ -409,16 +414,20 @@ void neon_settings_change(int dir)
         g_type_fade_ms = SET_FADE[i];
         break;
     case 6: g_sleep_idx = (u8)set_step(g_sleep_idx < 5 ? g_sleep_idx : 3, 5, dir); break;
+    case 7: g_wpm_avg_hours = g_wpm_avg_hours > 1u ? 1u : 24u; break;
     default: if (dir > 0) s_set_active = 0; break;   /* "Done": step out */
     }
     GfxForceFullRedraw();
 }
+
+void neon_alert_fndel(int on) { s_alert_fndel = on ? 1u : 0u; GfxForceFullRedraw(); }
 
 /* Esc on the reminder page: stop the alert, drop the reminder, back to clock. */
 void neon_reminder_dismiss(void)
 {
     if (s_alerting) { g_remind_w = 0; g_remind_h = 0; g_remind_armed = 0; }
     s_alerting = 0;
+    s_alert_fndel = 0;
     s_page = PAGE_CLOCK;
     g_type_flash = 0;
     GfxForceFullRedraw();
@@ -426,6 +435,13 @@ void neon_reminder_dismiss(void)
 
 /* Called every loop, also while the screen sleeps. Returns 1 once when the
  * reminder goes off; the caller wakes the screen and brings this screen up. */
+/* Dismiss whatever alert is up: a reminder going off or a finished timer. */
+void neon_alert_ack(void)
+{
+    if (s_alerting) neon_reminder_dismiss();
+    if (s_focus == FOCUS_DONE) { s_focus = FOCUS_IDLE; GfxForceFullRedraw(); }
+}
+
 int neon_reminder_poll(void)
 {
     int fire = 0;
@@ -516,20 +532,27 @@ static void draw_reminder_page(GfxFb *fb, int x0, int y0, int W, int H,
     draw_rle_checked(fb, g_remind_rle, g_remind_rle + REMIND_RLE_MAX, w, h,
                      x0 + (W - w) / 2, y0 + (H - h) / 2 + 4, col, bg);
     if (s_alerting) {
-        const char *t = "Esc to dismiss";
+        const char *t = s_alert_fndel ? "Fn+Del to dismiss" : "Esc to dismiss";
         const GfxFont *f = &font_montserrat_14;
         GfxDrawText(fb, f, x0 + (W - GfxTextWidth(f, t)) / 2,
                     y0 + H - f->line_height - 4, t, ink);
     }
 }
 
+/* The settings list in a lighter cut than the rest: Montserrat at 24 px
+ * looks heavy in a full list on this small screen. */
+#ifndef SET_FONT
+#define SET_FONT font_montserrat_regular_24
+#endif
+
 static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
                                GfxColor ink, GfxColor bg)
 {
     static const char *const NAME[SET_ROWS] = {
-        "Text", "Background", "Time", "Layout", "Type Screen", "Fade Effect", "Sleep", "Done",
+        "Text", "Background", "Time", "Layout", "Type Screen", "Fade Effect", "Sleep",
+        "Avg WPM", "Done",
     };
-    const GfxFont *f = &font_montserrat_24;
+    const GfxFont *f = &SET_FONT;
     const int rh = 24;
     int first = (s_set_active && s_set_sel >= SET_VISIBLE) ? s_set_sel - SET_VISIBLE + 1 : 0;
     int top = y0 + (H - SET_VISIBLE * rh) / 2;
@@ -734,7 +757,8 @@ static void draw_focus_page(GfxFb *fb, int x0, int y0, int W, int H,
     text_center(fb, bf, x0, W, ty, buf, col);
 
     GfxColor dimtext = blend565(ink, bg, 1, 2);
-    text_center(fb, sf, x0, W, y0 + H - sf->line_height - 4, HINT[s_focus], dimtext);
+    const char *hint = (s_focus == FOCUS_DONE && s_alert_fndel) ? "Fn+Del  OK" : HINT[s_focus];
+    text_center(fb, sf, x0, W, y0 + H - sf->line_height - 4, hint, dimtext);
     if (s_focus == FOCUS_DONE) {
         text_center(fb, mf, x0, W, y0 + H - sf->line_height - mf->line_height - 6,
                     "Time for a break", ink);
@@ -762,10 +786,26 @@ static void draw_stats_page(GfxFb *fb, int x0, int y0, int W, int H,
     int hour = stats_hour_now();
 
     GfxDrawText(fb, sf, x0 + CLK_SIDE, y0 + 6, "KEYS TODAY", ink);
-    n = 0;
-    t[n++] = 'W'; t[n++] = 'P'; t[n++] = 'M'; t[n++] = ' ';
-    n += u2s(t + n, wpm_current()); t[n] = 0;
-    GfxDrawText(fb, sf, x0 + W - CLK_SIDE - GfxTextWidth(sf, t), y0 + 6, t, ink);
+    /* top right: average WPM over typing time (1 or 24 h), then live WPM, dim */
+    {
+        u32 avg = stats_wpm_avg(g_wpm_avg_hours > 1u ? 24 : 1);
+        const char *a2 = g_wpm_avg_hours > 1u ? "Avg 24h " : "Avg 1h ";
+        n = 0;
+        while (*a2) t[n++] = *a2++;
+        if (avg == STATS_WPM_NONE) { t[n++] = '-'; t[n++] = '-'; }
+        else n += u2s(t + n, avg);
+        a2 = " WPM";
+        while (*a2) t[n++] = *a2++;
+        t[n] = 0;
+        char lv[16]; int m = 0;
+        const char *a3 = "Now ";
+        while (*a3) lv[m++] = *a3++;
+        m += u2s(lv + m, wpm_current()); lv[m] = 0;
+        int lw = GfxTextWidth(sf, lv), aw = GfxTextWidth(sf, t);
+        int rx = x0 + W - CLK_SIDE;
+        GfxDrawText(fb, sf, rx - lw, y0 + 6, lv, dim);
+        GfxDrawText(fb, sf, rx - lw - 12 - aw, y0 + 6, t, ink);
+    }
 
     /* the day's total, big; the clock font's tall line box is trimmed */
     int ny = y0 + 22 - (bf->baseline - 50);
@@ -1019,8 +1059,10 @@ static int neon_tick(void *data)
         return 0;
     }
     u32 now = fr_millis();
-    u8 rec = stats_take_record();
-    if (rec && s_page == PAGE_CLOCK) {
+    /* A record waits until the clock page is up, so it is never lost on
+     * another page. */
+    u8 rec = s_page == PAGE_CLOCK ? stats_take_record() : 0u;
+    if (rec) {
         s_rec_kind = (rec & STATS_REC_DAY) ? STATS_REC_DAY : STATS_REC_HOUR;
         s_rec_until = now + RECORD_SHOW_MS;
         g_type_flash = 0;
@@ -1090,7 +1132,8 @@ static int neon_tick(void *data)
     }
     if (s_page == PAGE_STATS) {
         static u32 s_stats_key = 0xFFFFFFFFu;
-        u32 k = g_stats.today * 31u + wpm_current() * 7u + (u32)stats_hour_now() + stats_last60() * 131u;
+        u32 k = g_stats.today * 31u + wpm_current() * 7u + (u32)stats_hour_now() + stats_last60() * 131u
+              + stats_wpm_avg(g_wpm_avg_hours > 1u ? 24 : 1) * 977u + g_wpm_avg_hours;
         if (k != s_stats_key) { s_stats_key = k; return 1; }
         return 0;
     }

@@ -22,7 +22,9 @@ set -euo pipefail
 REPO="sjassio/tiga-zoom75"
 TIGA_HOME="${TIGA_HOME:-$HOME/Library/Application Support/Tiga}"
 LOG="$HOME/Library/Logs/TigaDisplay/ble-runner.log"
-PY_PACKAGES=(bleak pyelftools keystone-engine capstone pillow)
+# No Keystone: the loader has its own small assembler (thumb_asm.py), because
+# keystone-engine has no Apple Silicon build and failed to load there.
+PY_PACKAGES=(bleak pyelftools capstone pillow)
 
 say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -65,7 +67,8 @@ mkdir -p "$TIGA_HOME/tools" "$TIGA_HOME/firmware" "$(dirname "$LOG")"
 
 # ---- 4. Tools and firmware ---------------------------------------------------
 cp "$SRC"/tools/*.py "$TIGA_HOME/tools/"
-cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py "$TIGA_HOME/tools/"
+cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py \
+   "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$TIGA_HOME/tools/"
 cp "$SRC/prebuilt/meletricks.elf" "$TIGA_HOME/firmware/meletricks.elf"
 
 # ---- 5. Bluetooth helper ----------------------------------------------------
@@ -108,12 +111,25 @@ cat >"$LOADER" <<'LOAD'
 TIGA_HOME="$(cd "$(dirname "$0")" && pwd)"
 LOG="$HOME/Library/Logs/TigaDisplay/ble-runner.log"
 FW="$TIGA_HOME/firmware/meletricks.elf"
+BLE="$TIGA_HOME/Tiga BLE.app"
 echo "Loading the Tiga screen (about 2 minutes). Keep the keyboard on and near this Mac."
+# Save the settings and typing stats of the screen that is running now (if it
+# is ours) to backup.txt; they are put back after the load.
+if [ -f "$TIGA_HOME/firmware/meletricks.loaded.elf" ]; then
+	open -W -n "$BLE" --args "$TIGA_HOME/tools/get_vars.py"
+	grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
+fi
 for attempt in 1 2 3; do
 	: > "$LOG"
-	open -W -n "$TIGA_HOME/Tiga BLE.app" --args "$TIGA_HOME/tools/tweakloader.py" upload "$FW" --name "zoom75 tiga" --verify
+	open -W -n "$BLE" --args "$TIGA_HOME/tools/tweakloader.py" upload "$FW" --name "zoom75 tiga" --verify
 	if grep -q "is LIVE" "$LOG"; then
 		cp "$FW" "$TIGA_HOME/firmware/meletricks.loaded.elf"
+		if [ -f "$TIGA_HOME/backup.txt" ]; then
+			sleep 3
+			open -W -n "$BLE" --args "$TIGA_HOME/tools/restore.py"
+			grep -q "^restored" "$LOG" && echo "Put your settings and stats back." \
+				|| echo "Could not put the settings and stats back: $(tail -1 "$LOG")"
+		fi
 		echo "Done: the Tiga screen is running."
 		exit 0
 	fi

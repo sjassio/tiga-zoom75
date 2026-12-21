@@ -131,6 +131,7 @@ static GfxWidget *current_menu_widget(void)
 static volatile u8 s_screen_req;            /* 0 none, else value+1 of the packet */
 static u8  s_forced_off;
 static u32 s_toggle_ms;
+static u8  s_woke_while_off;               /* an alert woke a Fn+Del-off screen */
 
 extern volatile u8 g_type_echo;         /* screen_neon.c; 0 = typing letters off */
 
@@ -173,10 +174,39 @@ static void screen_toggle_tick(void)
     u8 val = (u8)(req - 1u);
     u32 now = fr_millis();
     if (val == 2u) {
+        s_woke_while_off = 0;
         if (!(s_asleep && s_forced_off)) screen_off(now);
     } else if (val == 1u) {
         if (s_asleep) screen_on(now);
+        /* A reminder or the focus timer woke the screen while it was switched
+         * off with Fn+Del. The keyboard still thinks the screen is off and
+         * sends no keys, so Esc cannot reach us: this Fn+Del ("on") is the
+         * only key that can, and it dismisses the alert. */
+        if (s_woke_while_off) { s_woke_while_off = 0; neon_alert_fndel(0); neon_alert_ack(); }
     }
+}
+
+/* Keys that count for WPM: what you type with. Navigation and control keys
+ * (Esc, F1-F12, Print/Scroll/Pause, Insert, Home, End, PgUp, PgDn, arrows,
+ * Caps Lock, Num Lock, modifiers) are left out: using them is not typing
+ * fast, and they would drag the average around. "Keys today" still counts
+ * every key. */
+static int is_typing_key(u8 code)
+{
+    if (code >= 0x04u && code <= 0x28u) return 1;   /* a-z, 1-0, Enter */
+    if (code >= 0x2Au && code <= 0x38u) return 1;   /* Backspace, Tab, Space, punctuation */
+    if (code == 0x4Cu) return 1;                    /* Delete */
+    if (code >= 0x54u && code <= 0x64u) return 1;   /* keypad, ISO key next to left Shift */
+    if (code >= 0x87u && code <= 0x89u) return 1;   /* international keys */
+    return 0;
+}
+
+static void count_key(u8 code, u32 t_ms)
+{
+    stats_key();
+    if (!is_typing_key(code)) return;
+    wpm_record(t_ms);
+    stats_type_key(t_ms);
 }
 
 static void handle_input(void)
@@ -197,8 +227,7 @@ static void handle_input(void)
                 GfxForceFullRedraw();
                 if (ev.type == KBD_EV_KEY) {     /* the waking key still counts */
                     last_hid = ev.code; last_hid_ms = ev.time_ms;
-                    wpm_record(ev.time_ms);
-                    stats_key();
+                    count_key(ev.code, ev.time_ms);
                 }
                 continue;
             }
@@ -216,8 +245,7 @@ static void handle_input(void)
             last_hid    = ev.code;
             last_hid_ms = ev.time_ms;
             if (!fresh) continue;
-            wpm_record(ev.time_ms);
-            stats_key();                 /* counts only, never the key */
+            count_key(ev.code, ev.time_ms);   /* counts only, never the key */
 
             /* Seed Life only while it's the active screen; typing on
              * other screens shouldn't quietly fill the grid. 1/N drops
@@ -327,7 +355,7 @@ static void handle_input(void)
          * Fn+PgUp goes to the next page and Fn+PgDn to the previous one. On the
          * settings page Fn+Enter steps into the list; from then on Fn+PgUp
          * moves the selection down and Fn+PgDn up, Fn+Enter changes the
-         * selected row and "Done" steps back out. */
+         * selected row and "Done" (or Esc) steps back out. */
         if (top == &s_neon_scr) {
             if (neon_settings_active()) {
                 if (lcd_code == KBD_LCD_UP)         neon_settings_move(+1);
@@ -531,8 +559,7 @@ FR_SETUP void app_setup(void)
     GfxInit(&s_fb);
     kbd_event_set_raw_callback(raw_packet_cb);
     GfxSetPresentHook(fps_present_hook);
-    /* Land on our own text screen, with Main underneath so "back" (Fn+Esc)
-     * reaches the menu. The custom text is then the first thing shown. */
+    /* Land on the clock screen, with the meletricks menu underneath. */
     GfxNavTo(&s_main);
     GfxNavTo(&s_neon_scr);
 }
@@ -548,6 +575,7 @@ FR_TASK(app_loop, 0x80000)
         GfxForceFullRedraw();
     }
     if (neon_reminder_poll() || neon_focus_poll()) {   /* due: show it */
+        if (s_asleep && s_forced_off) { s_woke_while_off = 1; neon_alert_fndel(1); }
         if (s_asleep) { s_asleep = 0; s_forced_off = 0; lcd_wake(); }
         s_last_activity_ms = fr_millis();
         if (GfxCurrentScreen() != &s_neon_scr) GfxNavTo(&s_neon_scr);

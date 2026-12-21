@@ -45,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ]
     private static let focusLengths = [5, 10, 15, 20, 25, 30, 45, 60, 90]   // chosen on the keyboard's focus page
     private var focusMin: Int { defaults.object(forKey: "focusMin") as? Int ?? 25 }
+    /// Average WPM on the stats page: over 1 or 24 hours (set on the keyboard).
+    private var wpmAvgHours: Int { defaults.object(forKey: "wpmAvgHours") as? Int ?? 1 }
     /// Last typing-statistics block read from the keyboard (hex), put back after a reload.
     private var statsBlob: String? {
         get { defaults.string(forKey: "statsBlob") }
@@ -272,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         v["g_sleep_idx"] = "\(sleepIdx):u8"
         v["g_focus_min"] = "\(focusMin):u8"
         v["g_type_echo"] = "\(typeEcho):u8"
+        v["g_wpm_avg_hours"] = "\(wpmAvgHours):u8"
         return v
     }
 
@@ -343,6 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let x = v["g_clock_12h"] { defaults.set(x, forKey: "clock12h") }
         if let x = v["g_sleep_idx"] { defaults.set(x, forKey: "sleepIdx") }
         if let x = v["g_type_echo"] { defaults.set(x, forKey: "typeEcho") }
+        if let x = v["g_wpm_avg_hours"], x == 1 || x == 24 { defaults.set(x, forKey: "wpmAvgHours") }
         if let x = v["g_focus_min"], Self.focusLengths.contains(x) { defaults.set(x, forKey: "focusMin") }
         if let x = v["g_type_hold_ms"], let i = Self.durations.firstIndex(where: { $0.1 == x }) {
             defaults.set(i, forKey: "typeDuration")

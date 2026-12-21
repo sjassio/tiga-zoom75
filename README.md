@@ -13,8 +13,8 @@ with animations and pictures. This replaces it with a screen that is actually
 - ⏱️ **A focus timer on the keyboard.** Pick 5 to 90 minutes, start, pause and
   stop with one key. It wakes the screen when it is time for a break, and needs
   no app or Mac.
-- 📊 **Typing stats.** Keys today, the last 60 minutes, live WPM, a chart of
-  your day, and a **NEW RECORD** when you beat your best hour or day. It
+- 📊 **Typing stats.** Keys today, the last 60 minutes, your average WPM
+  over the last hour or day (typing time only), live WPM, a chart of your day, and a **NEW RECORD** when you beat your best hour or day. It
   counts key presses only, never which keys: no keylogger.
 - 🔠 **CAPS, FN and connection indicators** (Bluetooth 1-3, 2.4 GHz, cable), a big clean **clock** synced to your Mac, and a
   **reminder** that goes off at a set time, even when your Mac sleeps.
@@ -87,10 +87,13 @@ numbers; on the keyboard they look the same.
 - **Focus timer**: its own page. Choose the length with ← and →, start, pause
   and resume with Fn+Enter, stop with Esc. The clock page shows the minutes
   left; when the time is up the screen wakes and says it is time for a break.
-- **Typing stats**: keys typed today (big), live words per minute, a bar chart
+- **Typing stats**: keys typed today (big), your average words per minute
+  over the last hour or the last 24 hours (see [Average WPM](#average-wpm)),
+  live words per minute, a bar chart
   of your keys per hour, the last 60 minutes, your best 60 minutes, yesterday
   and your best day. Beat a record and the clock page celebrates it with
-  **NEW RECORD**. Only the number of key presses is counted, never which keys.
+  **NEW RECORD** (straight away, or as soon as you are back on the clock
+  page). Only the number of key presses is counted, never which keys.
 - **Reminder page**: set a word and a time (from the Mac app). At that time the
   screen jumps to the word and it pulses until you press Esc. The alarm runs on
   the keyboard's own clock, so it also works when your Mac is asleep.
@@ -168,12 +171,16 @@ arrows on the focus page) are never echoed.
 | **Done** row + **Fn+Enter** | Leave the list |
 | **Fn+Del** | Switch the screen off / on |
 | **Esc** | Dismiss a reminder that is going off and return to the clock |
+| **Fn+Del** | Dismiss a reminder or finished timer that woke a screen you had switched off with Fn+Del (the screen then says so) |
 | Any key | Wake the screen after it went to sleep by itself |
 
 A note on Fn+Del: the keyboard keeps track of whether the screen is on or off,
 and while it thinks the screen is off it does not send your key presses to the
 display. If typing ever stops showing up while the screen is on, press Fn+Del
-once.
+once. The same goes for a reminder or a finished focus timer that wakes a
+screen you switched off with Fn+Del: the keyboard sends no Esc or Fn+Enter
+then, so the screen asks for **Fn+Del**, which dismisses it and switches the
+screen back on properly.
 
 ### Settings on the keyboard
 
@@ -190,13 +197,45 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 | **Type Screen** | Clock only, All pages, Off (show each key big) |
 | **Fade Effect** | Short, Normal, Long (how long a key stays on screen) |
 | **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
+| **Avg WPM** | 1 hour, 24 hours (the window of the average WPM on the stats page) |
 
 Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
 also closes by itself after 20 seconds without a key. Changes apply at once.
 
-Settings live in the display's RAM, so they are lost when the keyboard is
-switched off. The Mac app remembers them and puts them back after every load;
-without the app you set them again on the keyboard.
+Settings and typing stats live in the display's RAM, so they are lost when
+the keyboard is switched off or a new screen is loaded. To keep them, every
+read from the keyboard (the Mac app does one every half hour, and **Load Tiga
+Screen** and the installer do one just before loading) is saved in
+`~/Library/Application Support/Tiga/backup.txt`, and put back right after
+every load. A load or an app update therefore keeps your settings and stats;
+switching the keyboard off loses at most what was typed since the last save.
+
+### Average WPM
+
+The stats page shows two speeds at the top right: **Avg 1h** (or **Avg 24h**)
+and, dimmed, **Now**, the live speed of the last few keys.
+
+The average is meant to be your real typing speed, so it leaves out what is
+not typing:
+
+- **Only typing keys count**: letters, digits, punctuation, Space, Enter, Tab,
+  Backspace, Delete and the keypad. Navigation and control keys (Esc, F1-F12,
+  arrows, Home, End, PgUp, PgDn, Insert, Print Screen, Caps Lock and the
+  modifiers) do not; they are not fast typing. They do still count in
+  **Keys today** and the hourly chart, which count every key.
+- **Only typing time counts**: more than 3 seconds between two typing keys is
+  a pause, and that time is left out. So reading, thinking or a coffee break
+  does not pull the average down.
+- **Only real typing sessions count**: a burst of typing (keys with no pause
+  of more than 3 seconds) only counts once it has lasted 15 seconds. A few
+  quick keys, such as a search, a password or a shortcut, are left out
+  altogether. Once a burst passes 15 seconds, all of it counts.
+- One word is 5 keys, as usual for WPM. The average is computed over the last
+  60 minutes or the last 24 hours (choose with **Avg WPM** in the settings),
+  and shows `--` until there is at least 30 seconds of typing in that window.
+
+The 24-hour figures are part of the typing stats, so the Mac app saves and
+restores them with the rest. The 1-hour figures start again after a reload.
 
 ### The Mac app (optional)
 
@@ -248,6 +287,12 @@ the original screen back; load this one again.
 is allowed under **System Settings > Privacy & Security > Bluetooth**. Keep the
 keyboard close to the Mac. Loading over a screen that is already running
 restarts the display first; that is expected.
+
+**"No module named 'distutils'" or "fail to load the dynamic library".**
+Older versions of the installer used Keystone, which does not work on every
+Mac (Apple Silicon in particular). The loader no longer needs it: get the
+latest version and run the installer again (`bash install.sh`, or Option A /
+Option B above).
 
 **Typing does not show up.** Make sure you are on the clock page, and press
 Fn+Del once (see the note under [Keys at a glance](#keys-at-a-glance)).

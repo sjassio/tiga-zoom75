@@ -111,12 +111,25 @@ cat >"$LOADER" <<'LOAD'
 TIGA_HOME="$(cd "$(dirname "$0")" && pwd)"
 LOG="$HOME/Library/Logs/TigaDisplay/ble-runner.log"
 FW="$TIGA_HOME/firmware/meletricks.elf"
+BLE="$TIGA_HOME/Tiga BLE.app"
 echo "Loading the Tiga screen (about 2 minutes). Keep the keyboard on and near this Mac."
+# Save the settings and typing stats of the screen that is running now (if it
+# is ours) to backup.txt; they are put back after the load.
+if [ -f "$TIGA_HOME/firmware/meletricks.loaded.elf" ]; then
+	open -W -n "$BLE" --args "$TIGA_HOME/tools/get_vars.py"
+	grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
+fi
 for attempt in 1 2 3; do
 	: > "$LOG"
-	open -W -n "$TIGA_HOME/Tiga BLE.app" --args "$TIGA_HOME/tools/tweakloader.py" upload "$FW" --name "zoom75 tiga" --verify
+	open -W -n "$BLE" --args "$TIGA_HOME/tools/tweakloader.py" upload "$FW" --name "zoom75 tiga" --verify
 	if grep -q "is LIVE" "$LOG"; then
 		cp "$FW" "$TIGA_HOME/firmware/meletricks.loaded.elf"
+		if [ -f "$TIGA_HOME/backup.txt" ]; then
+			sleep 3
+			open -W -n "$BLE" --args "$TIGA_HOME/tools/restore.py"
+			grep -q "^restored" "$LOG" && echo "Put your settings and stats back." \
+				|| echo "Could not put the settings and stats back: $(tail -1 "$LOG")"
+		fi
 		echo "Done: the Tiga screen is running."
 		exit 0
 	fi

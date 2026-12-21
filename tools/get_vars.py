@@ -17,7 +17,7 @@ from bleak import BleakClient, BleakScanner
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiga_paths import LOADED_ELF  # noqa: E402
+from tiga_paths import BACKUP, LOADED_ELF  # noqa: E402
 
 NAME = "zoom75 tiga"
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
@@ -82,6 +82,30 @@ async def main():
     if stats_size and len(stats) == stats_size and struct.unpack_from("<I", stats)[0] == STATS_MAGIC:
         line += " stats=" + stats.hex()
     print(line)
+    save_backup(line, stats)
+
+
+BEST_DAY = 64            # offset of best_day in stats_t; records never go down
+
+
+def save_backup(line, stats):
+    """Keep the last good reading in backup.txt, so a load (install.sh, Load
+    Tiga Screen, the app) can put settings and stats back. A block with a
+    lower best day than the saved one is a fresh, empty screen: keep the old."""
+    try:
+        old = BACKUP.read_text().split()
+        old_stats = next((bytes.fromhex(w[6:]) for w in old if w.startswith("stats=")), b"")
+    except (OSError, ValueError):
+        old_stats = b""
+    if len(old_stats) >= BEST_DAY + 4:
+        new_best = struct.unpack_from("<I", stats, BEST_DAY)[0] if len(stats) >= BEST_DAY + 4 else 0
+        if new_best < struct.unpack_from("<I", old_stats, BEST_DAY)[0]:
+            print("backup kept (the keyboard has fewer stats than the backup)")
+            return
+    try:
+        BACKUP.write_text(line + "\n")
+    except OSError as e:
+        print(f"backup not written: {e}")
 
 
 if __name__ == "__main__":

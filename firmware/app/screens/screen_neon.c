@@ -539,6 +539,12 @@ static void draw_reminder_page(GfxFb *fb, int x0, int y0, int W, int H,
     }
 }
 
+/* The settings list in a lighter cut than the rest: Montserrat at 24 px
+ * looks heavy in a full list on this small screen. */
+#ifndef SET_FONT
+#define SET_FONT font_montserrat_medium_24
+#endif
+
 static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
                                GfxColor ink, GfxColor bg)
 {
@@ -546,7 +552,7 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
         "Text", "Background", "Time", "Layout", "Type Screen", "Fade Effect", "Sleep",
         "Avg WPM", "Done",
     };
-    const GfxFont *f = &font_montserrat_24;
+    const GfxFont *f = &SET_FONT;
     const int rh = 24;
     int first = (s_set_active && s_set_sel >= SET_VISIBLE) ? s_set_sel - SET_VISIBLE + 1 : 0;
     int top = y0 + (H - SET_VISIBLE * rh) / 2;

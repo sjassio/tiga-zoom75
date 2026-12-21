@@ -202,9 +202,13 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
 also closes by itself after 20 seconds without a key. Changes apply at once.
 
-Settings live in the display's RAM, so they are lost when the keyboard is
-switched off. The Mac app remembers them and puts them back after every load;
-without the app you set them again on the keyboard.
+Settings and typing stats live in the display's RAM, so they are lost when
+the keyboard is switched off or a new screen is loaded. To keep them, every
+read from the keyboard (the Mac app does one every half hour, and **Load Tiga
+Screen** and the installer do one just before loading) is saved in
+`~/Library/Application Support/Tiga/backup.txt`, and put back right after
+every load. A load or an app update therefore keeps your settings and stats;
+switching the keyboard off loses at most what was typed since the last save.
 
 ### Average WPM
 

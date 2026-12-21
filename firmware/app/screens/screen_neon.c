@@ -542,7 +542,7 @@ static void draw_reminder_page(GfxFb *fb, int x0, int y0, int W, int H,
 /* The settings list in a lighter cut than the rest: Montserrat at 24 px
  * looks heavy in a full list on this small screen. */
 #ifndef SET_FONT
-#define SET_FONT font_montserrat_medium_24
+#define SET_FONT font_montserrat_regular_24
 #endif
 
 static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,

@@ -24,8 +24,8 @@
 #define STATS_MAGIC          0x53544154u   /* 'STAT' */
 #define STATS_HOUR_MIN_REC   200u          /* best 60 minutes must beat this before it is celebrated */
 #define STATS_DAY_MIN_REC    2000u         /* same for the best day */
-#define STATS_WPM_GAP_MS     2000u         /* longer between two keys = a pause */
-#define STATS_WPM_BURST_MS   10000u        /* a burst must last this long to count */
+#define STATS_WPM_GAP_MS     3000u         /* longer between two keys = a pause */
+#define STATS_WPM_BURST_MS   15000u        /* a burst must last this long to count */
 #define STATS_WPM_MIN_MS     30000u        /* typing time needed before an average shows */
 #define STATS_WPM_NONE       0xFFFFFFFFu   /* stats_wpm_avg(): not enough typing yet */
 

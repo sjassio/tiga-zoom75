@@ -219,13 +219,13 @@ not typing:
   arrows, Home, End, PgUp, PgDn, Insert, Print Screen, Caps Lock and the
   modifiers) do not; they are not fast typing. They do still count in
   **Keys today** and the hourly chart, which count every key.
-- **Only typing time counts**: more than 2 seconds between two typing keys is
+- **Only typing time counts**: more than 3 seconds between two typing keys is
   a pause, and that time is left out. So reading, thinking or a coffee break
   does not pull the average down.
 - **Only real typing sessions count**: a burst of typing (keys with no pause
-  of more than 2 seconds) only counts once it has lasted 10 seconds. A few
+  of more than 3 seconds) only counts once it has lasted 15 seconds. A few
   quick keys, such as a search, a password or a shortcut, are left out
-  altogether. Once a burst passes 10 seconds, all of it counts.
+  altogether. Once a burst passes 15 seconds, all of it counts.
 - One word is 5 keys, as usual for WPM. The average is computed over the last
   60 minutes or the last 24 hours (choose with **Avg WPM** in the settings),
   and shows `--` until there is at least 30 seconds of typing in that window.

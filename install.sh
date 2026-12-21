@@ -22,7 +22,9 @@ set -euo pipefail
 REPO="sjassio/tiga-zoom75"
 TIGA_HOME="${TIGA_HOME:-$HOME/Library/Application Support/Tiga}"
 LOG="$HOME/Library/Logs/TigaDisplay/ble-runner.log"
-PY_PACKAGES=(bleak pyelftools keystone-engine capstone pillow)
+# setuptools: keystone-engine 0.9.2 still imports distutils to find its library,
+# and Python 3.12 dropped distutils; setuptools brings it back.
+PY_PACKAGES=(bleak pyelftools keystone-engine capstone pillow setuptools)
 
 say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }

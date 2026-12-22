@@ -119,6 +119,7 @@ if [ -f "$TIGA_HOME/firmware/meletricks.loaded.elf" ]; then
 	open -W -n "$BLE" --args "$TIGA_HOME/tools/get_vars.py"
 	grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
 fi
+not_found=
 for attempt in 1 2 3; do
 	: > "$LOG"
 	open -W -n "$BLE" --args "$TIGA_HOME/tools/tweakloader.py" upload "$FW" --name "zoom75 tiga" --verify
@@ -134,8 +135,25 @@ for attempt in 1 2 3; do
 		exit 0
 	fi
 	echo "Attempt $attempt did not finish: $(tail -1 "$LOG")"
+	# The screen is a Bluetooth device of its own and seems to stay hidden
+	# while something else is connected to it.
+	if grep -q "No devices match" "$LOG"; then
+		not_found=1
+	else
+		not_found=
+	fi
 	sleep 4
 done
+if [ -n "$not_found" ]; then
+	echo "Your Mac could not find the screen. It is a Bluetooth device of its own"
+	echo "(\"Zoom75 Tiga\"), and it is probably hidden because something else is connected to it."
+	echo "  1. Quit or disconnect everything that may use the screen: the Tiga Display app, a web"
+	echo "     tool in Chrome, an app on your phone."
+	echo "  2. Switch the keyboard off and on."
+	echo "  3. Double-click \"Load Tiga Screen\" again right away. It is in this folder:"
+	echo "     $TIGA_HOME"
+	exit 1
+fi
 echo "Could not load the screen. Is Bluetooth on, and did you allow \"Tiga BLE\" to use it"
 echo "(System Settings > Privacy & Security > Bluetooth)? If the keyboard screen froze,"
 echo "switch the keyboard off and on and try again."

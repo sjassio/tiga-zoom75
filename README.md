@@ -288,6 +288,17 @@ is allowed under **System Settings > Privacy & Security > Bluetooth**. Keep the
 keyboard close to the Mac. Loading over a screen that is already running
 restarts the display first; that is expected.
 
+**"No devices match name filter 'zoom75 tiga'".** Your Mac could not find the
+screen. The screen is a Bluetooth device of its own ("Zoom75 Tiga"), separate
+from the keyboard, so typing can work fine while the screen is not found. The
+likely cause is that something else is connected to it, which seems to hide it:
+
+1. Quit or disconnect everything that may use the screen: the **Tiga Display** app, a
+   web tool in Chrome, or an app on your phone.
+2. Switch the keyboard off and on.
+3. Run **Load Tiga Screen** again right away (it is in
+   `~/Library/Application Support/Tiga`), or run the installer again.
+
 **"No module named 'distutils'" or "fail to load the dynamic library".**
 Older versions of the installer used Keystone, which does not work on every
 Mac (Apple Silicon in particular). The loader no longer needs it: get the

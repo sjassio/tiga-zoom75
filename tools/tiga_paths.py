@@ -18,6 +18,10 @@ are those of the Zoom75 TIGA; other boards add their key, for example
 meletricks-zoomtkldyna.elf, meletricks-zoomtkldyna.loaded.elf and
 backup-zoomtkldyna.txt.
 
+device.txt (device-zoomtkldyna.txt) holds the Bluetooth address of the user's
+own keyboard, saved when they confirm it in "Load Tiga Screen". A name alone is
+not enough: a neighbour's keyboard advertises the same one.
+
 The live-settings scripts look up variable addresses in the .loaded.elf, the
 exact build that is running on the keyboard, so a newer firmware file that has
 not been loaded yet can never make them write to the wrong place.
@@ -38,3 +42,11 @@ def loaded_elf(board):
 
 def backup(board):
     return HOME / f"backup{_suffix(board)}.txt"
+
+
+def own_address(board):
+    """Bluetooth address of the user's own keyboard, or None if not confirmed yet."""
+    try:
+        return (HOME / f"device{_suffix(board)}.txt").read_text().strip() or None
+    except OSError:
+        return None

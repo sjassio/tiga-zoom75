@@ -141,7 +141,9 @@ curl -fsSL https://raw.githubusercontent.com/sjassio/tiga-zoom75/main/install.sh
 - Creates a tiny helper app, **Tiga BLE**, in that folder. macOS only lets apps
   use Bluetooth after you allow them, and this helper is what you allow.
 - Looks which keyboard is on (Zoom75 TIGA or Zoom TKL Dyna) and loads its screen.
-  If both are on, it does both, one after the other. This takes about **2 minutes**. The
+  The first time it shows the Bluetooth address and signal of the keyboard it
+  found and asks whether it is yours, so it never loads onto a neighbour's. If
+  both are on, it does both, one after the other. This takes about **2 minutes**. The
   display restarts once at the start; that is normal.
 
 When it says `Done: the Tiga screen is running` you are set.
@@ -316,7 +318,9 @@ is probably connected to the screen, which seems to hide it:
 2. Switch the keyboard off and on, and run **Load Tiga Screen** again right away.
 
 **"Refused, nothing was written".** The firmware is not the build for this
-keyboard. The two keyboards need different builds, and the wrong one would
+keyboard, or the keyboard's own firmware is a version it does not fit. `bash
+install.sh --check` reads (and only reads) from the keyboard and reports which
+build fits. The two keyboards need different builds, and the wrong one would
 freeze the screen, so the loader checks before it writes anything.
 
 **The screen froze or shows nothing.** Switch the keyboard off and on. You get
@@ -340,7 +344,15 @@ Fn+Del once (see the note under [Keys at a glance](#keys-at-a-glance)).
 the app.
 
 **Logs.** The last tool run is logged in
-`~/Library/Logs/TigaDisplay/ble-runner.log`.
+`~/Library/Logs/TigaDisplay/ble-runner.log`. Every run, with the name and address
+of the keyboard it connected to, is kept in `history.log` in the same folder.
+
+**It found the wrong keyboard.** Answer **n** when it asks. If you said yes before,
+choose again with:
+
+```bash
+"$HOME/Library/Application Support/Tiga/Load Tiga Screen.command" --choose
+```
 
 ## Uninstall
 

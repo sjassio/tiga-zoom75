@@ -39,3 +39,8 @@ def mismatch(device_name: str | None, elf_hook: int | None) -> str | None:
         return None
     built_for = next((b.title for b in BOARDS if b.tick_hook == elf_hook), "an unknown keyboard")
     return f"this firmware is built for {built_for}, but the keyboard is a {device.title}"
+
+
+def is_push(code: bytes) -> bool:
+    """Does this code start with a Thumb "push", as the tick handler does?"""
+    return len(code) >= 2 and (code[1] in (0xB4, 0xB5) or code[:2] == b"\x2d\xe9")

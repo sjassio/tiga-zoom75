@@ -37,6 +37,15 @@ enum Mele {
     /// look up addresses in this one, so rebuilding `elf` without loading it
     /// can never make them write to the wrong place.
     static var loadedElf: String { "\(home)/firmware/meletricks\(board.fileSuffix).loaded.elf" }
+    /// Address of the user's own keyboard, confirmed in "Load Tiga Screen".
+    /// Nothing is loaded without it: a name alone could be a neighbour's.
+    static var ownAddress: String? { ownAddress(of: board) }
+    static func ownAddress(of board: Board) -> String? {
+        guard let text = try? String(contentsOfFile: "\(home)/device\(board.fileSuffix).txt", encoding: .utf8)
+        else { return nil }
+        let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return address.isEmpty ? nil : address
+    }
     static let setColorPy = "\(tools)/set_color.py"
     static let setVarPy = "\(tools)/set_var.py"
     static let getVarsPy = "\(tools)/get_vars.py"
@@ -65,6 +74,17 @@ enum Mele {
             .appendingPathComponent("Library/Logs/TigaDisplay/ble-runner.log")
     }
 
+    /// Keep every run in history.log, like "Load Tiga Screen" does; the runner
+    /// log only has the last one.
+    private static func appendHistory(_ args: [String], _ text: String) {
+        let url = runnerLog.deletingLastPathComponent().appendingPathComponent("history.log")
+        if !FileManager.default.fileExists(atPath: url.path) { try? Data().write(to: url) }
+        guard let file = try? FileHandle(forWritingTo: url) else { return }
+        defer { try? file.close() }
+        _ = try? file.seekToEnd()
+        try? file.write(contentsOf: Data("=== \(Date()) app: \(args.joined(separator: " "))\n\(text)\n".utf8))
+    }
+
     /// Runs a script inside the Bluetooth bundle and reports the last log line.
     /// `open -W` does not forward the child's exit code, so success is read from
     /// the runner log the bundle writes.
@@ -73,7 +93,9 @@ enum Mele {
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         proc.arguments = ["-W", "-n", bleApp, "--args"] + scriptArgs
         proc.terminationHandler = { _ in
-            let tail = (try? String(contentsOf: runnerLog, encoding: .utf8))?
+            let text = (try? String(contentsOf: runnerLog, encoding: .utf8)) ?? ""
+            appendHistory(scriptArgs, text)
+            let tail = text
                 .split(whereSeparator: \.isNewline).last.map(String.init) ?? ""
             DispatchQueue.main.async { done(tail) }
         }
@@ -91,7 +113,11 @@ enum Mele {
     /// Retries the whole load on a flaky disconnect or a hook that didn't
     /// stick, up to maxAttempts. Never two loads at once.
     static func loadScreen(attempt: Int = 1, done: @escaping (Bool, String) -> Void) {
-        runBundle([loaderPy, "upload", elf, "--board", board.key, "--verify"]) { tail in
+        guard let address = ownAddress else {
+            done(false, "run Load Tiga Screen once to choose your \(board.title)")
+            return
+        }
+        runBundle([loaderPy, "upload", elf, "--device", address, "--verify"]) { tail in
             if tail.contains("LIVE") {
                 try? FileManager.default.removeItem(atPath: loadedElf)
                 try? FileManager.default.copyItem(atPath: elf, toPath: loadedElf)
@@ -111,7 +137,8 @@ enum Mele {
 
     /// Check (over BLE, via the loader's `verify`) whether meletricks is live.
     static func verifyLoaded(done: @escaping (Bool) -> Void) {
-        runBundle([loaderPy, "verify", elf, "--board", board.key]) { tail in
+        guard let address = ownAddress else { done(false); return }
+        runBundle([loaderPy, "verify", elf, "--device", address]) { tail in
             done(tail.contains("LIVE"))
         }
     }
@@ -222,7 +249,8 @@ final class PresenceWatcher: NSObject, CBCentralManagerDelegate {
     ) {
         let name = ((advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? p.name)?
             .trimmingCharacters(in: .whitespaces).lowercased()
-        guard let board = Mele.boards.first(where: { $0.bleName == name }) else { return }
+        guard let board = Mele.boards.first(where: { $0.bleName == name }),
+              p.identifier.uuidString == Mele.ownAddress(of: board) else { return }
         let fresh = lastSeen[board.key] == nil
         lastSeen[board.key] = Date()
         if fresh, enabled, Date() >= suppressUntil { onFreshAppearance(board) }

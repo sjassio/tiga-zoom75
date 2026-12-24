@@ -33,7 +33,7 @@ from bleak import BleakClient, BleakScanner
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from boards import BY_KEY, mismatch as _board_mismatch
+from boards import BOARDS, BY_KEY, is_push, mismatch as _board_mismatch
 from thumb_asm import asm as _thumb_asm  # replaces Keystone (no Apple Silicon wheel)
 try:
     import reloc as _reloc
@@ -603,6 +603,20 @@ async def load_elf_to_device(
         log(f"  Hook site holds {bytes(site_bytes).hex()}")
         already_patched = site_bytes[: len(patch)] == patch
 
+        # The name says which keyboard it is, not which stock firmware it runs.
+        # If the tick handler is not here but does start where another build
+        # hooks it, the addresses of this ELF do not fit: patching would
+        # overwrite data and crash the display.
+        if not any_device and not already_patched and not is_push(bytes(site_bytes)):
+            for other in BOARDS:
+                if other.tick_hook != tick_addr and is_push(
+                    await _ble_read(client, other.tick_hook, READ_MIN)
+                ):
+                    raise RuntimeError(
+                        "Refused, nothing was written: the keyboard's own firmware has the "
+                        f"memory layout of the {other.title}, which this build does not fit."
+                    )
+
         if already_patched:
             tramp_bytes = await _ble_read(client, _TRAMPOLINE_ADDR, 256)
             stolen = _recover_stolen(bytes(tramp_bytes), _TRAMPOLINE_ADDR)
@@ -769,12 +783,13 @@ def _prompt_choice(devices: list[tuple[str, str, int]]) -> tuple[str, str]:
                 return devices[idx][:2]
         _log("  invalid choice, try again")
 
-async def _device_name(address: str) -> str | None:
-    """The advertised name of a device given by address (None if not seen)."""
-    for name, addr, _ in await scan_devices():
+async def _device_name(address: str) -> str:
+    """The advertised name of a device given by address."""
+    for name, addr, rssi in await scan_devices():
         if addr.casefold() == address.casefold():
+            _log(f"Found {name} [{addr}] {rssi} dBm")
             return name
-    return None
+    raise RuntimeError(f"device {address} not found over Bluetooth")
 
 async def _pick_device(name_filter: str | None) -> tuple[str, str]:
     """Scan and return (name, address) of the one device that matches."""

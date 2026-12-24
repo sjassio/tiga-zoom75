@@ -86,7 +86,7 @@ numbers; on the keyboard they look the same.
 - **Typing echo**: every key you press appears full screen for a moment and
   fades out. Letters show in capitals; symbol keys show both their legends
   (for example `, <`); special keys show a short label such as `SPACE`,
-  `ENTER`, `BKSP` or `F5`.
+  `ENTER`, `BACK` or `F5`.
 - **Five keyboard layouts**, so the echo matches what is printed on your keys:
   QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE and AZERTY FR, including accented
   characters such as `é è ç à ù ü ö ä ß`. Show it on the clock page only, on

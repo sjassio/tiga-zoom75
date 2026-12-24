@@ -182,7 +182,7 @@ const char *text_log_label(u8 code)
     switch (code) {
     case 0x28: return "ENTER";
     case 0x29: return "ESC";
-    case 0x2A: return "BKSP";   /* Backspace */
+    case 0x2A: return "BACK";   /* Backspace */
     case 0x2B: return "TAB";
     case 0x2C: return "SPACE";    /* Space */
     case 0x39: return "CAPS";

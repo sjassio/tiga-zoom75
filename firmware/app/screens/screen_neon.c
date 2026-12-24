@@ -7,6 +7,7 @@
 #include "stats.h"         /* typing statistics */
 #include "wpm.h"           /* wpm_current */
 #include "timer.h"         /* fr_millis */
+#include "color_pick.h"
 
 /* Clock screen (landing screen).
  *
@@ -157,6 +158,7 @@ enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_COUNT };   /* Fn+PgDn 
 static u8  s_page;            /* PAGE_* */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
+static u8  s_picking;         /* colour picker open on top of the list */
 static u8  s_pulse;           /* current pulse phase, for redraw-on-change */
 static u8  s_alert_fndel;     /* hint "Fn+Del" instead of Esc / Fn+Enter */
 
@@ -187,7 +189,8 @@ void neon_page_step(int dir)
 /* ---- settings page -----------------------------------------------------
  * Third page. Fn+Enter (or Down / Right) opens the list; Up/Down or
  * Fn+PgUp/PgDn move the selection, Left/Right or Fn+Enter change the row,
- * Esc or "Done" closes it.
+ * Esc or "Done" closes it. On the two colour rows Fn+Enter opens the colour
+ * picker (color_pick.c) instead; Left/Right still step through the presets.
  * It edits the same variables the Mac app writes over BLE, so the app can read
  * them back (tools/get_vars.py) and keep its own copy in step. */
 extern volatile u8 g_kbd_layout;
@@ -335,14 +338,54 @@ int  neon_settings_active(void)  { return s_page == PAGE_SET && s_set_active; }
 /* The list closes by itself after this long without a key, so it is never
  * left "holding" the arrow keys. */
 #define SET_IDLE_MS 20000u
+#define PICK_IDLE_MS 60000u       /* longer: time to look at a colour */
 static u32 s_set_last_ms;
 void neon_settings_enter(void)
 {
-    s_set_active = 1; s_set_sel = 0; s_set_last_ms = fr_millis();
+    s_set_active = 1; s_set_sel = 0; s_picking = 0; s_set_last_ms = fr_millis();
     g_type_flash = 0;
     GfxForceFullRedraw();
 }
 void neon_settings_leave(void)   { s_set_active = 0; GfxForceFullRedraw(); }
+
+/* The picker lives inside the open list, so whatever closes the list (idle
+ * time-out, a page change, the focus timer) drops it without saving. */
+int neon_picking(void) { return neon_settings_active() && s_picking; }
+
+void neon_pick_move(int dx, int dy)
+{
+    s_set_last_ms = fr_millis();
+    color_pick_move(dx, dy);
+    GfxForceFullRedraw();
+}
+
+void neon_pick_back(void)
+{
+    s_set_last_ms = fr_millis();
+    if (color_pick_back()) s_picking = 0;
+    GfxForceFullRedraw();
+}
+
+/* Fn+Enter in the list or the picker. */
+void neon_settings_press(void)
+{
+    if (neon_picking()) {
+        s_set_last_ms = fr_millis();
+        if (color_pick_enter()) {
+            if (color_pick_is_background()) g_clock_bg = color_pick_value();
+            else                            g_clock_fg = color_pick_value();
+            s_picking = 0;
+        }
+        GfxForceFullRedraw();
+    } else if (s_set_sel < 2) {              /* Text, Background */
+        s_set_last_ms = fr_millis();
+        color_pick_open(s_set_sel == 1, g_clock_fg, g_clock_bg);
+        s_picking = 1;
+        GfxForceFullRedraw();
+    } else {
+        neon_settings_change(+1);
+    }
+}
 
 void neon_settings_move(int dir)
 {
@@ -354,7 +397,7 @@ void neon_settings_move(int dir)
 /* Step i through 0..n-1, wrapping, in direction dir (+1 / -1). */
 static int set_step(int i, int n, int dir) { return (i + (dir > 0 ? 1 : n - 1)) % n; }
 
-/* Change the selected row: dir +1 = next choice (Fn+Enter, Right arrow),
+/* Change the selected row: dir +1 = next choice (Right arrow, Fn+Enter),
  * -1 = previous choice (Left arrow). On "Done", Fn+Enter leaves the list. */
 void neon_settings_change(int dir)
 {
@@ -740,6 +783,21 @@ static void draw_record(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, G
                 s_rec_kind == STATS_REC_DAY ? "keys today" : "keys in 60 minutes", ink);
 }
 
+/* The time as HH:MM in the chosen format, the picker's sample text. */
+static void sample_time(char *b)
+{
+    lcd_rtc_live_t rt; lcd_rtc_get_live(&rt);
+    u32 hour = rt.hour % 24u;
+    int n = 0;
+    if (g_clock_12h) { hour %= 12u; if (hour == 0u) hour = 12u; }
+    if (!g_clock_12h || hour >= 10u) b[n++] = (char)('0' + hour / 10u);
+    b[n++] = (char)('0' + hour % 10u);
+    b[n++] = ':';
+    b[n++] = (char)('0' + (rt.minute / 10u) % 10u);
+    b[n++] = (char)('0' + rt.minute % 10u);
+    b[n] = 0;
+}
+
 /* Does a typed letter show on the page that is up now? */
 static int echo_here(void)
 {
@@ -785,6 +843,12 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     }
     s_flash_clean = 0;
 
+    if (neon_picking()) {
+        char t[6];
+        sample_time(t);
+        color_pick_draw(fb, x0, y0, W, H, t);
+        return;
+    }
     if (s_page == PAGE_SET) {
         GfxFillTile(tile, bg);
         draw_settings_page(fb, x0, y0, W, H, ink, bg);
@@ -932,7 +996,7 @@ static int neon_tick(void *data)
         return 0;
     }
 
-    if (s_set_active && s_page == PAGE_SET && now - s_set_last_ms >= SET_IDLE_MS) {
+    if (s_set_active && s_page == PAGE_SET && now - s_set_last_ms >= (s_picking ? PICK_IDLE_MS : SET_IDLE_MS)) {
         s_set_active = 0;
         GfxForceFullRedraw();
         return 1;
@@ -960,6 +1024,12 @@ static int neon_tick(void *data)
     }
     g_type_flash = 0;
 
+    if (neon_picking()) {                    /* keep the sample time right */
+        static u8 s_pick_min = 0xFFu;
+        lcd_rtc_live_t now_rt; lcd_rtc_get_live(&now_rt);
+        if (now_rt.minute != s_pick_min) { s_pick_min = now_rt.minute; return 1; }
+        return 0;
+    }
     if (s_page == PAGE_SET) return 0;
 
     static u8 s_badges = 0xFFu;

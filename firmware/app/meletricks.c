@@ -209,10 +209,24 @@ static void count_key(u8 code, u32 t_ms)
     stats_type_key(t_ms);
 }
 
+/* Arrow keys in the colour picker. */
+static void pick_arrow(u8 code)
+{
+    if (code == 0x52)      neon_pick_move(0, -1);   /* Up */
+    else if (code == 0x51) neon_pick_move(0, +1);   /* Down */
+    else if (code == 0x50) neon_pick_move(-1, 0);   /* Left */
+    else if (code == 0x4F) neon_pick_move(+1, 0);   /* Right */
+}
+
+/* A held arrow keeps moving in the colour picker. */
+#define PICK_HOLD_MS   400u
+#define PICK_REPEAT_MS 60u
+
 static void handle_input(void)
 {
     static u8  last_hid;
     static u32 last_hid_ms;
+    static u32 press_ms, repeat_ms;
 
     kbd_event_t ev;
     while (kbd_event_pop(&ev)) {
@@ -244,7 +258,16 @@ static void handle_input(void)
                       || (ev.time_ms - last_hid_ms) >= HID_REPRESS_MS);
             last_hid    = ev.code;
             last_hid_ms = ev.time_ms;
-            if (!fresh) continue;
+            if (!fresh) {
+                if (top == &s_neon_scr && neon_picking()
+                    && ev.time_ms - press_ms >= PICK_HOLD_MS
+                    && ev.time_ms - repeat_ms >= PICK_REPEAT_MS) {
+                    repeat_ms = ev.time_ms;
+                    pick_arrow(ev.code);
+                }
+                continue;
+            }
+            press_ms = ev.time_ms;
             count_key(ev.code, ev.time_ms);   /* counts only, never the key */
 
             /* Seed Life only while it's the active screen; typing on
@@ -266,6 +289,11 @@ static void handle_input(void)
             if (top == &s_text_scr) {
                 text_log_hid(ev.code);
                 GfxMarkDirty(s_text_widget);
+            }
+            if (top == &s_neon_scr && neon_picking()) {
+                if (ev.code == 0x29) neon_pick_back();              /* Esc */
+                else pick_arrow(ev.code);
+                continue;
             }
             if (top == &s_neon_scr) {
                 /* Hidden screen: Up Up Down Down Left Right Left Right. */
@@ -353,10 +381,17 @@ static void handle_input(void)
          * moves the selection down and Fn+PgDn up, Fn+Enter changes the
          * selected row and "Done" (or Esc) steps back out. */
         if (top == &s_neon_scr) {
+            if (neon_picking()) {            /* Fn keys move up / down too */
+                if (lcd_code == KBD_LCD_UP)         neon_pick_move(0, +1);
+                else if (lcd_code == KBD_LCD_DOWN)  neon_pick_move(0, -1);
+                else if (lcd_code == KBD_LCD_ENTER) neon_settings_press();
+                else if (lcd_code == KBD_LCD_BACK)  neon_pick_back();
+                continue;
+            }
             if (neon_settings_active()) {
                 if (lcd_code == KBD_LCD_UP)         neon_settings_move(+1);
                 else if (lcd_code == KBD_LCD_DOWN)  neon_settings_move(-1);
-                else if (lcd_code == KBD_LCD_ENTER) neon_settings_change(+1);
+                else if (lcd_code == KBD_LCD_ENTER) neon_settings_press();
                 else if (lcd_code == KBD_LCD_BACK)  neon_settings_leave();
                 continue;
             }

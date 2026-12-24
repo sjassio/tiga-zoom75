@@ -8,9 +8,8 @@ extern GfxScreen s_neon_scr;
 
 void build_neon(void);
 
-/* Reminder page (second page of the clock screen). */
-int  neon_on_reminder_page(void);
-void neon_page_step(int dir);        /* clock -> focus -> reminder -> settings -> stats */
+/* Pages of the clock screen. */
+void neon_page_step(int dir);        /* clock -> focus -> settings -> stats */
 
 /* Focus timer page. */
 int  neon_on_focus_page(void);
@@ -35,12 +34,10 @@ void neon_settings_enter(void);
 void neon_settings_leave(void);
 void neon_settings_move(int dir);
 void neon_settings_change(int dir);   /* +1 next choice, -1 previous */
-void neon_reminder_dismiss(void);
-int  neon_reminder_poll(void);      /* 1 once, when the reminder goes off */
 
-/* A reminder or finished focus timer woke a screen that was switched off with
+/* A finished focus timer woke a screen that was switched off with
  * Fn+Del: the keyboard sends no keys then, so the hint says Fn+Del instead. */
 void neon_alert_fndel(int on);
-void neon_alert_ack(void);          /* dismiss a reminder alert / finished timer */
+void neon_alert_ack(void);          /* dismiss a finished timer */
 
 #endif /* SCREENS_NEON_H */

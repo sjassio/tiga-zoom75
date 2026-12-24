@@ -2,7 +2,7 @@
 //
 // It talks to the screen firmware through the Python tools the installer puts in
 // ~/Library/Application Support/Tiga (see Meletricks.swift): load the screen,
-// change colours and settings live, show a message, set a reminder.
+// change colours and settings live, sync the time.
 
 import AppKit
 

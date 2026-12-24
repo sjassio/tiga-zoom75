@@ -16,8 +16,8 @@ with animations and pictures. This replaces it with a screen that is actually
 - 📊 **Typing stats.** Keys today, the last 60 minutes, your average WPM
   over the last hour or day (typing time only), live WPM, a chart of your day, and a **NEW RECORD** when you beat your best hour or day. It
   counts key presses only, never which keys: no keylogger.
-- 🔠 **CAPS, FN and connection indicators** (Bluetooth 1-3, 2.4 GHz, cable), a big clean **clock** synced to your Mac, and a
-  **reminder** that goes off at a set time, even when your Mac sleeps.
+- 🔠 **CAPS, FN and connection indicators** (Bluetooth 1-3, 2.4 GHz, cable), and a big
+  clean **clock** synced to your Mac.
 - ⚙️ **Set everything on the keyboard itself**: colours, layout, time format,
   type screen on/off, sleep. A Mac menu bar app is included but optional.
 - 🔒 **Nothing is flashed.** Switch the keyboard off and on and the original
@@ -42,10 +42,10 @@ the Mac app and the installer.
 | **Clock**: connection, today's keys, battery | **Clock** with a focus timer running and Caps Lock on |
 | ![Typing echo](docs/screens/typing.png) | ![Focus timer](docs/screens/focus.png) |
 | **Typing echo**: every key, big, in your layout | **Focus timer** with its own controls |
-| ![Reminder](docs/screens/reminder.png) | ![Settings](docs/screens/settings.png) |
-| **Reminder** going off | **Settings** on the keyboard itself |
-| ![Typing stats](docs/screens/stats.png) | ![New record](docs/screens/record.png) |
-| **Typing stats**: today, per hour, records | **NEW RECORD** when you beat your best |
+| ![Settings](docs/screens/settings.png) | ![Typing stats](docs/screens/stats.png) |
+| **Settings** on the keyboard itself | **Typing stats**: today, per hour, records |
+| ![New record](docs/screens/record.png) | |
+| **NEW RECORD** when you beat your best | |
 
 These are rendered on a Mac from the firmware's own drawing code, with sample
 numbers; on the keyboard they look the same.
@@ -94,9 +94,6 @@ numbers; on the keyboard they look the same.
   and your best day. Beat a record and the clock page celebrates it with
   **NEW RECORD** (straight away, or as soon as you are back on the clock
   page). Only the number of key presses is counted, never which keys.
-- **Reminder page**: set a word and a time (from the Mac app). At that time the
-  screen jumps to the word and it pulses until you press Esc. The alarm runs on
-  the keyboard's own clock, so it also works when your Mac is asleep.
 - **Settings page** on the keyboard itself: colours, time format, layout, fade
   effect and screen sleep.
 - **Screen on/off** with Fn+Del, like the original firmware.
@@ -148,7 +145,7 @@ When it says `Done: the Tiga screen is running.` you are set.
 
 Press **Fn+PgUp** for the next page and **Fn+PgDn** for the previous one:
 
-**Clock** → **Focus** → **Reminder** → **Settings** → **Stats** → back to **Clock**
+**Clock** → **Focus** → **Settings** → **Stats** → back to **Clock**
 
 Typing shows the big key echo on the clock page, or on every page if you set
 **Type Screen** to **All pages**. Keys a page uses itself (such as Esc and the
@@ -170,14 +167,13 @@ arrows on the focus page) are never echoed.
 | **Esc** in the list | Close the list (it also closes by itself after 20 seconds) |
 | **Done** row + **Fn+Enter** | Leave the list |
 | **Fn+Del** | Switch the screen off / on |
-| **Esc** | Dismiss a reminder that is going off and return to the clock |
-| **Fn+Del** | Dismiss a reminder or finished timer that woke a screen you had switched off with Fn+Del (the screen then says so) |
+| **Fn+Del** | Dismiss a finished timer that woke a screen you had switched off with Fn+Del (the screen then says so) |
 | Any key | Wake the screen after it went to sleep by itself |
 
 A note on Fn+Del: the keyboard keeps track of whether the screen is on or off,
 and while it thinks the screen is off it does not send your key presses to the
 display. If typing ever stops showing up while the screen is on, press Fn+Del
-once. The same goes for a reminder or a finished focus timer that wakes a
+once. The same goes for a finished focus timer that wakes a
 screen you switched off with Fn+Del: the keyboard sends no Esc or Fn+Enter
 then, so the screen asks for **Fn+Del**, which dismisses it and switches the
 screen back on properly.
@@ -252,8 +248,6 @@ What the menu offers:
 
 | Menu item | What it does |
 |---|---|
-| **Show Message...** / **Clear Message** | A line of text under the clock |
-| **Set Reminder...** / **Clear Reminder** | A word that takes over the screen at a set time |
 | **Colors...** | Text and background colour with a live preview; any colour, not only the presets |
 | **Time Format** | 24-hour or 12-hour |
 | **Keyboard Layout** | The five layouts |
@@ -319,7 +313,7 @@ itself needs nothing: switch it off and on.
 
 ```
 firmware/   the screen firmware (C, based on meletricks)
-tools/      Python tools: live settings, reminder, glyph generators
+tools/      Python tools: live settings, stats backup, glyph generators
 app/        the Tiga Display menu bar app (Swift)
 prebuilt/   the firmware the installer loads
 install.sh  the installer
@@ -350,8 +344,7 @@ app/build.sh --install
 
 ```bash
 T="$HOME/Library/Application Support/Tiga"
-open -W -n "$T/Tiga BLE.app" --args "$T/tools/set_text.py" "Hello"
-open -W -n "$T/Tiga BLE.app" --args "$T/tools/set_reminder.py" --text "Lunch" --at 12:30
+open -W -n "$T/Tiga BLE.app" --args "$T/tools/set_var.py" g_clock_12h=1:u8
 open -W -n "$T/Tiga BLE.app" --args "$T/tools/get_vars.py"
 cat ~/Library/Logs/TigaDisplay/ble-runner.log
 ```

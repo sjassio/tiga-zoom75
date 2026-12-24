@@ -21,11 +21,6 @@
 #define CLK_INK  GfxRgb(255, 255, 255)   /* solid white text/icon  */
 #define CLK_SIDE 12   /* gap between the screen's side edges and date / battery */
 
-/* Optional message line under the clock. Empty = no line. The host app writes
- * this buffer over BLE (set_text.py) and forces a redraw, so text sent from the
- * Mac shows up on the landing screen straight away. */
-char g_clock_msg[64] __attribute__((used)) = "";
-
 /* 0 = 24-hour clock, 1 = 12-hour with AM/PM. Host-pokeable over BLE. */
 volatile u8 g_clock_12h __attribute__((used)) = 0;
 
@@ -157,33 +152,14 @@ static void draw_type_rle(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
     }
 }
 
-/* ---- reminder page ------------------------------------------------------
- * A second page next to the clock (Fn+PgUp / Fn+PgDn flips between them). It
- * shows one word, which the Mac app renders at full size and uploads as RLE
- * rows (tools/set_reminder.py) together with a time of day. When the
- * display's own clock reaches that time the screen jumps to this page and the
- * word pulses until Esc is pressed. The alarm runs on the keyboard itself, so
- * it fires even when the Mac is asleep or out of range.
- * All of these are written by the host over BLE. */
-#define REMIND_RLE_MAX 12288
-u8  g_remind_rle[REMIND_RLE_MAX] __attribute__((used));
-volatile u16 g_remind_w     __attribute__((used));   /* size of the rendered word; */
-volatile u16 g_remind_h     __attribute__((used));   /* 0 = no reminder set        */
-volatile u8  g_remind_hour  __attribute__((used));
-volatile u8  g_remind_min   __attribute__((used));
-volatile u8  g_remind_armed __attribute__((used));   /* 1 = waiting for its time   */
-volatile u8  g_remind_now   __attribute__((used));   /* host: show it right away   */
-
 /* Pages of the clock screen, in Fn+PgDn order. */
-enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_REMIND, PAGE_SET, PAGE_STATS, PAGE_COUNT };   /* Fn+PgDn order */
+enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_COUNT };   /* Fn+PgDn order */
 static u8  s_page;            /* PAGE_* */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
-static u8  s_alerting;        /* reminder went off and is not dismissed yet */
 static u8  s_pulse;           /* current pulse phase, for redraw-on-change */
 static u8  s_alert_fndel;     /* hint "Fn+Del" instead of Esc / Fn+Enter */
 
-int neon_on_reminder_page(void) { return s_page == PAGE_REMIND; }
 int neon_on_focus_page(void)    { return s_page == PAGE_FOCUS; }
 int neon_on_clock_page(void)    { return s_page == PAGE_CLOCK; }
 int neon_on_stats_page(void)    { return s_page == PAGE_STATS; }
@@ -199,7 +175,7 @@ int  neon_egg_active(void) { return s_egg; }
 void neon_egg_show(void)   { s_egg = 1; g_type_flash = 0; GfxForceFullRedraw(); }
 void neon_egg_hide(void)   { s_egg = 0; g_type_flash = 0; GfxForceFullRedraw(); }
 
-/* dir > 0: next page, dir < 0: previous. clock -> focus -> reminder -> settings -> stats. */
+/* dir > 0: next page, dir < 0: previous. clock -> focus -> settings -> stats. */
 void neon_page_step(int dir)
 {
     s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
@@ -209,7 +185,7 @@ void neon_page_step(int dir)
 }
 
 /* ---- settings page -----------------------------------------------------
- * Fourth page. Fn+Enter (or Down / Right) opens the list; Up/Down or
+ * Third page. Fn+Enter (or Down / Right) opens the list; Up/Down or
  * Fn+PgUp/PgDn move the selection, Left/Right or Fn+Enter change the row,
  * Esc or "Done" closes it.
  * It edits the same variables the Mac app writes over BLE, so the app can read
@@ -422,121 +398,10 @@ void neon_settings_change(int dir)
 
 void neon_alert_fndel(int on) { s_alert_fndel = on ? 1u : 0u; GfxForceFullRedraw(); }
 
-/* Esc on the reminder page: stop the alert, drop the reminder, back to clock. */
-void neon_reminder_dismiss(void)
-{
-    if (s_alerting) { g_remind_w = 0; g_remind_h = 0; g_remind_armed = 0; }
-    s_alerting = 0;
-    s_alert_fndel = 0;
-    s_page = PAGE_CLOCK;
-    g_type_flash = 0;
-    GfxForceFullRedraw();
-}
-
-/* Called every loop, also while the screen sleeps. Returns 1 once when the
- * reminder goes off; the caller wakes the screen and brings this screen up. */
-/* Dismiss whatever alert is up: a reminder going off or a finished timer. */
+/* Dismiss a finished timer. */
 void neon_alert_ack(void)
 {
-    if (s_alerting) neon_reminder_dismiss();
     if (s_focus == FOCUS_DONE) { s_focus = FOCUS_IDLE; GfxForceFullRedraw(); }
-}
-
-int neon_reminder_poll(void)
-{
-    int fire = 0;
-    if (g_remind_now) { g_remind_now = 0; fire = 1; }
-    if (g_remind_armed && g_remind_w) {
-        lcd_rtc_live_t rt; lcd_rtc_get_live(&rt);
-        if (rt.hour == g_remind_hour && rt.minute == g_remind_min) fire = 1;
-    }
-    if (!fire) return 0;
-    g_remind_armed = 0;
-    s_alerting = 1;
-    s_page = PAGE_REMIND;
-    g_type_flash = 0;
-    GfxForceFullRedraw();
-    return 1;
-}
-
-/* Draw host-supplied RLE rows. Unlike the built-in glyphs this data comes over
- * BLE, so every run is clipped to the row and the stream to the buffer. */
-static void draw_rle_checked(GfxFb *fb, const u8 *d, const u8 *end, int w, int h,
-                             int x, int y, GfxColor fg, GfxColor bg)
-{
-    if (w <= 0 || h <= 0 || x < 0 || y < 0) return;
-    if (x + w > (int)fb->width || y + h > (int)fb->height) return;
-    u16 pal[64];
-    {
-        int fr = (fg >> 11) & 0x1F, fgn = (fg >> 5) & 0x3F, fbl = fg & 0x1F;
-        int br = (bg >> 11) & 0x1F, bgn = (bg >> 5) & 0x3F, bbl = bg & 0x1F;
-        for (int i = 1; i < 64; i++) {
-            int r = br  + (((fr  - br)  * i) >> 6);
-            int g = bgn + (((fgn - bgn) * i) >> 6);
-            int b = bbl + (((fbl - bbl) * i) >> 6);
-            pal[i] = (u16)((r << 11) | (g << 5) | b);
-        }
-    }
-    for (int row = 0; row < h; row++) {
-        u16 *p = &fb->pixels[(y + row) * fb->width + x];
-        int left = w;
-        for (;;) {
-            if (d >= end) return;
-            u32 op = *d++;
-            u32 n = op & 0x3F;
-            if (op < 0x40) {
-                if (!n) break;
-                if ((int)n > left) n = (u32)left;
-                p += n; left -= (int)n;
-            } else if (op < 0x80) {
-                if ((int)n > left) n = (u32)left;
-                left -= (int)n;
-                while (n--) *p++ = (u16)fg;
-            } else if (op < 0xC0) {
-                if (left > 0) { *p++ = pal[n]; left--; }
-            } else {
-                if (d >= end) return;
-                u16 c = pal[*d++ & 0x3F];
-                if ((int)n > left) n = (u32)left;
-                left -= (int)n;
-                while (n--) *p++ = c;
-            }
-        }
-    }
-}
-
-static void draw_reminder_page(GfxFb *fb, int x0, int y0, int W, int H,
-                               GfxColor ink, GfxColor bg)
-{
-    int w = g_remind_w, h = g_remind_h;
-    if (!w || !h) {
-        const char *t = "No reminder";
-        const GfxFont *f = &font_montserrat_24;
-        GfxDrawText(fb, f, x0 + (W - GfxTextWidth(f, t)) / 2,
-                    y0 + (H - f->line_height) / 2, t, ink);
-        return;
-    }
-    /* top-left: when it is due */
-    {
-        char ts[8];
-        ts[0] = (char)('0' + (g_remind_hour / 10u) % 10u);
-        ts[1] = (char)('0' + g_remind_hour % 10u);
-        ts[2] = ':';
-        ts[3] = (char)('0' + (g_remind_min / 10u) % 10u);
-        ts[4] = (char)('0' + g_remind_min % 10u);
-        ts[5] = 0;
-        GfxDrawText(fb, &font_montserrat_14, x0 + CLK_SIDE, y0 + 6, ts, ink);
-    }
-    /* the word, pulsing between full and dim while the alert is on */
-    GfxColor col = (s_alerting && s_pulse) ? blend565(ink, bg, 1, 3) : ink;
-    draw_rle_checked(fb, g_remind_rle, g_remind_rle + REMIND_RLE_MAX, w, h,
-                     x0 + (W - w) / 2, y0 + (H - h) / 2 + 4, col, bg);
-    if (s_alerting) {
-        const char *t = s_alert_fndel ? "Fn+Del to dismiss" : "Esc to dismiss";
-        const GfxFont *f = &font_montserrat_14;
-        GfxDrawText(fb, f, x0 + (W - GfxTextWidth(f, t)) / 2,
-                    y0 + H - f->line_height - 4, t, ink);
-    }
 }
 
 /* The settings list in a lighter cut than the rest: Montserrat at 24 px
@@ -920,11 +785,6 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     }
     s_flash_clean = 0;
 
-    if (s_page == PAGE_REMIND) {
-        GfxFillTile(tile, bg);
-        draw_reminder_page(fb, x0, y0, W, H, ink, bg);
-        return;
-    }
     if (s_page == PAGE_SET) {
         GfxFillTile(tile, bg);
         draw_settings_page(fb, x0, y0, W, H, ink, bg);
@@ -1003,35 +863,28 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         int aw = ampm ? GfxTextWidth(af, ampm) + 6 : 0;
         int tw = GfxTextWidth(f, buf);
         int tx = x0 + (W - tw - aw) / 2;
-        /* the message line; a running focus timer uses it when it is free */
+        /* a running or paused focus timer gets a line under the clock */
         char focus_line[24];
-        const char *msg = g_clock_msg;
-        if (!msg[0] && (s_focus == FOCUS_RUN || s_focus == FOCUS_PAUSE)) {
+        int has_line = s_focus == FOCUS_RUN || s_focus == FOCUS_PAUSE;
+        if (has_line) {
             int k = 0;
             const char *p = s_focus == FOCUS_RUN ? "Focus: " : "Focus paused: ";
             while (*p) focus_line[k++] = *p++;
             k += u2s(focus_line + k, (focus_left_ms() + 59999u) / 60000u);
             focus_line[k++] = ' '; focus_line[k++] = 'm'; focus_line[k++] = 'i';
             focus_line[k++] = 'n'; focus_line[k] = 0;
-            msg = focus_line;
         }
-        int has_msg = msg[0] != 0;
-        /* centred and a touch low; with a message line the clock moves up */
+        /* centred and a touch low; with the focus line the clock moves up */
         int ty = y0 + (H - f->line_height) / 2
-               + (has_msg ? -(H * 5) / 100 : (H * 2) / 100);
+               + (has_line ? -(H * 5) / 100 : (H * 2) / 100);
         GfxDrawText(fb, f, tx, ty, buf, col);
         if (ampm)                            /* small, sitting on the digits' baseline */
             GfxDrawText(fb, af, tx + tw + 6, ty + f->baseline - af->baseline, ampm, col);
 
-        if (has_msg) {
-            g_clock_msg[sizeof(g_clock_msg) - 1] = 0;
+        if (has_line) {
             const GfxFont *mf = &font_montserrat_24;
-            if (GfxTextWidth(mf, msg) > W - 12) mf = &font_montserrat_14;
-            int mw = GfxTextWidth(mf, msg);
-            int mx = x0 + (W - mw) / 2;
-            if (mx < x0 + 2) mx = x0 + 2;
             int my = y0 + H - mf->line_height - 28;   /* above the bottom row */
-            GfxDrawText(fb, mf, mx, my, msg, ink);
+            text_center(fb, mf, x0, W, my, focus_line, ink);
         }
     }
     draw_badges(fb, x0, y0, W, H, ink, bg);
@@ -1108,11 +961,6 @@ static int neon_tick(void *data)
     g_type_flash = 0;
 
     if (s_page == PAGE_SET) return 0;
-    if (s_page == PAGE_REMIND) {
-        u8 phase = s_alerting ? (u8)((now / 500u) & 1u) : 0u;
-        if (phase != s_pulse) { s_pulse = phase; return 1; }
-        return 0;
-    }
 
     static u8 s_badges = 0xFFu;
     u8 bs = badge_state();

@@ -84,7 +84,8 @@ numbers; on the keyboard they look the same.
   2.4 GHz or USB cable). The time is set from your Mac on every load, and the app keeps it
   right in between.
 - **Typing echo**: every key you press appears full screen for a moment and
-  fades out. Letters show in capitals; symbol keys show both their legends
+  fades out (or just disappears, with Fade Effect off). The same key twice in a
+  row blinks in between. Letters show in capitals; symbol keys show both their legends
   (for example `, <`); special keys show a short label such as `SPACE`,
   `ENTER`, `BACK` or `F5`.
 - **Five keyboard layouts**, so the echo matches what is printed on your keys:
@@ -204,7 +205,7 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 | **Time** | 24-hour, 12-hour |
 | **Layout** | QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE, AZERTY FR |
 | **Type Screen** | Clock only, All pages, Off (show each key big) |
-| **Fade Effect** | Short, Normal, Long (how long a key stays on screen) |
+| **Fade Effect** | Short, Normal, Long (how long a key stays on screen), Off (it disappears without fading) |
 | **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
 | **Avg WPM** | 1 hour, 24 hours (the window of the average WPM on the stats page) |
 
@@ -289,7 +290,7 @@ What the menu offers:
 | **Time Format** | 24-hour or 12-hour |
 | **Keyboard Layout** | The five layouts |
 | **Show Typed Letters** | Clock page only, all pages, or off |
-| **Fade Effect** | How long a key stays on screen |
+| **Fade Effect** | How long a key stays on screen, or off to let it disappear without fading |
 | **Sync Time Now** | Set the keyboard's clock to the Mac's time (also done every 6 hours) |
 | **Reload Screen** | Load the screen onto the keyboard (after switching it on) |
 | **Reload Automatically on Connect** | Load it by itself whenever the keyboard shows up |

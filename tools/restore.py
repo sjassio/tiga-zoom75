@@ -27,7 +27,7 @@ STATS_MAGIC = 0x53544154
 VARS = {"g_kbd_layout": "B", "g_type_hold_ms": "H", "g_clock_fg": "H", "g_clock_bg": "H",
         "g_clock_12h": "B", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B",
         "g_wpm_avg_hours": "B"}
-HOLD_TO_FADE = {150: 250, 350: 450, 600: 700}     # Fade Effect presets
+HOLD_TO_FADE = {150: 250, 350: 450, 600: 700, 400: 0}     # Fade Effect presets
 
 
 def write_cmd(addr, data):

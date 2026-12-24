@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var duration: Int { defaults.object(forKey: "typeDuration") as? Int ?? 1 }
     private var sleepIdx: Int { defaults.object(forKey: "sleepIdx") as? Int ?? 3 }   // 0 off, 1/2/5/10 min
     private static let durations: [(String, Int, Int)] = [     // name, hold ms, fade ms
-        ("Short", 150, 250), ("Normal", 350, 450), ("Long", 600, 700),
+        ("Short", 150, 250), ("Normal", 350, 450), ("Long", 600, 700), ("Off", 400, 0),
     ]
     private static let focusLengths = [5, 10, 15, 20, 25, 30, 45, 60, 90]   // chosen on the keyboard's focus page
     private var focusMin: Int { defaults.object(forKey: "focusMin") as? Int ?? 25 }

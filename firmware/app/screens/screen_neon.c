@@ -213,9 +213,12 @@ static const SetColor SET_BG[] = {
     { "Dark", 0x0842 }, { "Black", 0x0000 }, { "Slate", 0x01A8 },
     { "Navy", 0x0008 }, { "Forest", 0x0280 }, { "Plum", 0x2805 },
 };
-/* Fade Effect: Short, Normal, Long (Type Screen turns the letters off). */
-static const u16 SET_HOLD[] = { 150, 350, 600 };
-static const u16 SET_FADE[] = { 250, 450, 700 };
+/* Fade Effect: Short, Normal, Long, Off. Off still shows the letter, but it
+ * goes away at once (Type Screen turns the letters off). The hold times must
+ * differ: the hold time alone tells which choice is active. */
+static const u16 SET_HOLD[] = { 150, 350, 600, 400 };
+static const u16 SET_FADE[] = { 250, 450, 700, 0 };
+#define SET_FADES 4
 
 /* ---- focus timer -------------------------------------------------------
  * Its own page, second after the clock. Everything is done right there:
@@ -308,7 +311,7 @@ static int set_color_idx(const SetColor *t, int n, u16 rgb)
 
 static int set_duration_idx(void)
 {
-    for (int i = 0; i < 3; i++) if (g_type_hold_ms == SET_HOLD[i]) return i;
+    for (int i = 0; i < SET_FADES; i++) if (g_type_hold_ms == SET_HOLD[i]) return i;
     return -1;
 }
 
@@ -317,7 +320,7 @@ static const char *set_value(int row)
     static const char *const LAYOUT[] = {
         "QWERTY US", "QWERTY UK", "QWERTZ DE", "AZERTY BE", "AZERTY FR",
     };
-    static const char *const DUR[]    = { "Short", "Normal", "Long" };
+    static const char *const DUR[]    = { "Short", "Normal", "Long", "Off" };
     static const char *const SLEEP[]  = { "Off", "1 min", "2 min", "5 min", "10 min" };
     int i;
     switch (row) {
@@ -435,7 +438,7 @@ void neon_settings_change(int dir)
     case 5:
         i = set_duration_idx();
         if (i < 0) i = 1;
-        i = set_step(i, 3, dir);
+        i = set_step(i, SET_FADES, dir);
         g_type_hold_ms = SET_HOLD[i];
         g_type_fade_ms = SET_FADE[i];
         break;
@@ -509,10 +512,14 @@ static void draw_batt(GfxFb *fb, int x, int y, int h, u8 pct, GfxColor c)
 
 /* Typing flash timing; host-pokeable over BLE to tune without a reload. */
 volatile u16 g_type_hold_ms __attribute__((used)) = 350;   /* full brightness */
-volatile u16 g_type_fade_ms __attribute__((used)) = 450;   /* then fade out   */
+volatile u16 g_type_fade_ms __attribute__((used)) = 450;   /* then fade out, 0 = no fade */
 #define FLASH_STEPS 16
-static u32 s_flash_t0;
-static u8  s_flash_new, s_flash_level;
+#define FLASH_BLINK_MS 50u           /* gap that sets a repeated key apart */
+static u32  s_flash_t0;
+static u8   s_flash_new, s_flash_level;
+static u8   s_flash_clean;           /* fb holds only bg + the letter shown */
+static u8   s_flash_blink;           /* same key again: blank for a moment */
+static char s_flash_text[8];         /* the letter or label shown */
 
 /* 13:37 ("leet"): for that one minute every page swaps text and background. */
 #ifndef LEET_HOUR
@@ -838,13 +845,12 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
      * battery, just the big fading letter. The framebuffer persists between
      * frames, so only the first frame of a key press clears the screen; the
      * fade frames just repaint the letter's pixels in the next colour. */
-    static u8 s_flash_clean;             /* fb holds only bg + the cached letter */
     if (g_type_flash && echo_here()) {
         GfxColor col = blend565(ink, bg, s_flash_level, FLASH_STEPS);
         /* a new key press clears the screen first; fade frames just recolour */
         if (!s_flash_clean || s_flash_new) GfxFillTile(tile, bg);
         s_flash_new = 0;
-        draw_type_rle(fb, g_type_char, col, bg);
+        if (!s_flash_blink) draw_type_rle(fb, g_type_char, col, bg);
         s_flash_clean = 1;
         return;
     }
@@ -1013,15 +1019,30 @@ static int neon_tick(void *data)
      * however fast the renderer runs: hold at full, then fade out. A key press
      * sets g_type_flash to TYPE_FLASH_TICKS; we note the time and park it one
      * below so the next press is recognisable. Redraw only when the fade
-     * level actually changes. When it ends, the page underneath is redrawn. */
+     * level actually changes. When it ends, the page underneath is redrawn.
+     * The same key again while it is still up would change nothing on screen,
+     * so the letter is taken away for FLASH_BLINK_MS first. */
     if (g_type_flash && echo_here()) {
         if (g_type_flash >= TYPE_FLASH_TICKS) {
             g_type_flash = TYPE_FLASH_TICKS - 1;
+            int same = s_flash_clean;
+            for (int i = 0; i < (int)sizeof s_flash_text; i++) {
+                if (s_flash_text[i] != g_type_char[i]) same = 0;
+                s_flash_text[i] = g_type_char[i];
+                if (!g_type_char[i]) break;
+            }
+            if (same && s_flash_blink) return 0;     /* already blinking */
+            s_flash_blink = (u8)same;
             s_flash_t0 = now; s_flash_new = 1; s_flash_level = FLASH_STEPS;
             return 1;
         }
+        if (s_flash_blink) {
+            if (now - s_flash_t0 < FLASH_BLINK_MS) return 0;
+            s_flash_blink = 0; s_flash_t0 = now;
+            return 1;
+        }
         u32 el = now - s_flash_t0;
-        u32 hold = g_type_hold_ms, fade = g_type_fade_ms ? g_type_fade_ms : 1;
+        u32 hold = g_type_hold_ms, fade = g_type_fade_ms;
         int level = FLASH_STEPS;
         if (el >= hold + fade) level = 0;
         else if (el > hold) level = (int)((hold + fade - el) * FLASH_STEPS / fade);

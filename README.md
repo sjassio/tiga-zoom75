@@ -30,8 +30,9 @@ with animations and pictures. This replaces it with a screen that is actually
 It works on two keyboards: the **Zoom75 TIGA** and the **Zoom TKL Dyna**. Each
 has its own build of the same screen; the installer sees which keyboard is on
 and loads the right one. The Dyna comes with at least two versions of its own
-firmware, so it has two builds. These are new and have not been tried on a real
-Dyna yet.
+firmware, so it has two builds, and the installer picks the one that fits. One
+of them (`zoomtkldyna2`) runs on a real Dyna; the other (`zoomtkldyna`) has not
+been tried on a real keyboard yet.
 
 The firmware is built on [meletricks](https://github.com/athdesk/meletricks) by
 athdesk, which does the hard part: running custom code on the display's

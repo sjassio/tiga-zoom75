@@ -143,13 +143,28 @@ describe() {
 	esac
 }
 
+# Show how far the upload is while the tool runs: it takes minutes, and the
+# keyboard keeps its original screen until the end. Stops when killed.
+progress() {
+	local now last=""
+	while :; do
+		now="$(sed -n '/Uploading .text/,/Uploading .fr/s/^ *\([0-9]*%\)\.\.\..*/\1/p' "$LOG" | tail -1)"
+		if [ -n "$now" ] && [ "$now" != "$last" ]; then
+			echo "  $now"
+			last="$now"
+		fi
+		sleep 1
+	done
+}
+
 # load_board KEY ADDRESS: load the screen onto that keyboard.
 load_board() {
-	local board="$1" address="$2" attempt suffix title builds
+	local board="$1" address="$2" attempt suffix title builds watcher
 	describe "$board"
 	builds=("${builds[@]/#/$TIGA_HOME/firmware/}")
 	local loaded="$TIGA_HOME/firmware/meletricks$suffix.loaded.elf"
-	echo "Loading the Tiga screen onto your $title (about 2 minutes). Keep it on and near this Mac."
+	echo "Loading the Tiga screen onto your $title (2 to 4 minutes). Keep it on and near this Mac."
+	echo "The original screen stays until the load is complete."
 	# Save the settings and typing stats of the screen that is running now (if it
 	# is ours) to this keyboard's backup file; they are put back after the load.
 	if [ -f "$loaded" ]; then
@@ -157,8 +172,13 @@ load_board() {
 		grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
 	fi
 	for attempt in 1 2 3; do
+		: > "$LOG"
+		progress &
+		watcher=$!
 		tool tweakloader.py upload "${builds[@]}" --device "$address" \
 			--verify --loaded-copy "$loaded"
+		kill "$watcher" 2>/dev/null
+		wait "$watcher" 2>/dev/null
 		if grep -q "is LIVE" "$LOG"; then
 			if [ -f "$TIGA_HOME/backup$suffix.txt" ]; then
 				sleep 3
@@ -180,6 +200,8 @@ load_board() {
 	echo "keyboard off and on and try again."
 	return 1
 }
+
+trap 'kill $(jobs -p) 2>/dev/null' EXIT
 
 # confirm TITLE ADDRESS SIGNAL: is this the user's own keyboard?
 confirm() {

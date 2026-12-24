@@ -508,7 +508,7 @@ async def _upload_bytes(
         await _ble_write(client, addr + i, chunk)
         if log:
             pct = int((i + len(chunk)) * 100 / total)
-            bucket = pct // 25
+            bucket = pct // 10
             if bucket != last_bucket:
                 last_bucket = bucket
                 log(f"    {pct}%...")

@@ -144,7 +144,9 @@ curl -fsSL https://raw.githubusercontent.com/sjassio/tiga-zoom75/main/install.sh
 - Looks which keyboard is on (Zoom75 TIGA or Zoom TKL Dyna) and loads its screen.
   The first time it shows the Bluetooth address and signal of the keyboard it
   found and asks whether it is yours, so it never loads onto a neighbour's. If
-  both are on, it does both, one after the other. This takes about **2 minutes**. The
+  both are on, it does both, one after the other. This takes **2 to 4 minutes**, depending
+  on the Bluetooth signal, and shows how far it is. The original screen stays
+  until the load is complete. The
   display restarts once at the start; that is normal.
 
 When it says `Done: the Tiga screen is running` you are set.

@@ -44,8 +44,8 @@ the Mac app and the installer.
 | **Typing echo**: every key, big, in your layout | **Focus timer** with its own controls |
 | ![Settings](docs/screens/settings.png) | ![Typing stats](docs/screens/stats.png) |
 | **Settings** on the keyboard itself | **Typing stats**: today, per hour, records |
-| ![New record](docs/screens/record.png) | |
-| **NEW RECORD** when you beat your best | |
+| ![New record](docs/screens/record.png) | ![Colour picker](docs/screens/colour-grid.png) |
+| **NEW RECORD** when you beat your best | **Your own colours**, picked with the arrow keys |
 
 These are rendered on a Mac from the firmware's own drawing code, with sample
 numbers; on the keyboard they look the same.
@@ -71,7 +71,8 @@ numbers; on the keyboard they look the same.
 ## What you get
 
 - **Clock**: large time, date at the top left, battery at the top right.
-  24-hour or 12-hour (AM/PM). Your own text and background colours.
+  24-hour or 12-hour (AM/PM). Your own text and background colours, any colour,
+  chosen on the keyboard.
   **CAPS** and **FN** light up at the bottom right while Caps Lock is on or Fn
   is held; the bottom left shows the connection (Bluetooth 1, 2 or 3,
   2.4 GHz or USB cable). The time is set from your Mac on every load, and the app keeps it
@@ -164,6 +165,7 @@ arrows on the focus page) are never echoed.
 | **↓** or **→** on the settings page | Open the list |
 | **↑** / **↓** in the list | Move the selection |
 | **←** / **→** in the list | Previous / next choice for the selected row |
+| **Fn+Enter** on **Text** or **Background** | Open the [colour picker](#your-own-colours) |
 | **Esc** in the list | Close the list (it also closes by itself after 20 seconds) |
 | **Done** row + **Fn+Enter** | Leave the list |
 | **Fn+Del** | Switch the screen off / on |
@@ -186,8 +188,8 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 
 | Setting | Choices |
 |---|---|
-| **Text** | White, Cyan, Green, Orange, Violet, Red |
-| **Background** | Dark, Black, Slate, Navy, Forest, Plum |
+| **Text** | White, Cyan, Green, Orange, Violet, Red with ← / →; Fn+Enter for any colour |
+| **Background** | Dark, Black, Slate, Navy, Forest, Plum with ← / →; Fn+Enter for any colour |
 | **Time** | 24-hour, 12-hour |
 | **Layout** | QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE, AZERTY FR |
 | **Type Screen** | Clock only, All pages, Off (show each key big) |
@@ -197,6 +199,25 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 
 Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
 also closes by itself after 20 seconds without a key. Changes apply at once.
+
+#### Your own colours
+
+| | |
+|---|---|
+| ![Colour picker: grid](docs/screens/colour-grid.png) | ![Colour picker: fine-tuning](docs/screens/colour-bars.png) |
+
+Press **Fn+Enter** on **Text** or **Background**:
+
+1. **Grid**: move with the arrow keys through 78 colours, twelve hues plus
+   greys from light to dark. The screen shows each one straight away.
+   **Fn+Enter** goes on to the bars, **Esc** cancels.
+2. **Bars**: fine-tune if you like. ↑ / ↓ pick **Colour**, **Strength** or
+   **Light**, ← / → change it (hold to keep going). **Fn+Enter** saves,
+   **Esc** goes back to the grid.
+
+If a grid colour is right as it is, press Fn+Enter twice. Nothing changes until
+you save. Text and background that are too alike to read cannot be saved. The
+picker closes without saving after a minute without a key.
 
 Settings and typing stats live in the display's RAM, so they are lost when
 the keyboard is switched off or a new screen is loaded. To keep them, every

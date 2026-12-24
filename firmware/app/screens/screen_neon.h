@@ -34,6 +34,12 @@ void neon_settings_enter(void);
 void neon_settings_leave(void);
 void neon_settings_move(int dir);
 void neon_settings_change(int dir);   /* +1 next choice, -1 previous */
+void neon_settings_press(void);       /* Fn+Enter: change the row, or drive the picker */
+
+/* Colour picker, open on top of the settings list. */
+int  neon_picking(void);
+void neon_pick_move(int dx, int dy);
+void neon_pick_back(void);            /* Esc: bars -> grid -> list */
 
 /* A finished focus timer woke a screen that was switched off with
  * Fn+Del: the keyboard sends no keys then, so the hint says Fn+Del instead. */

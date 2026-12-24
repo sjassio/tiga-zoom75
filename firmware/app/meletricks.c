@@ -381,9 +381,9 @@ static void handle_input(void)
          * moves the selection down and Fn+PgDn up, Fn+Enter changes the
          * selected row and "Done" (or Esc) steps back out. */
         if (top == &s_neon_scr) {
-            if (neon_picking()) {            /* Fn keys move up / down too */
-                if (lcd_code == KBD_LCD_UP)         neon_pick_move(0, +1);
-                else if (lcd_code == KBD_LCD_DOWN)  neon_pick_move(0, -1);
+            if (neon_picking()) {            /* Fn keys step through the colours */
+                if (lcd_code == KBD_LCD_UP)         neon_pick_step(+1);
+                else if (lcd_code == KBD_LCD_DOWN)  neon_pick_step(-1);
                 else if (lcd_code == KBD_LCD_ENTER) neon_settings_press();
                 else if (lcd_code == KBD_LCD_BACK)  neon_pick_back();
                 continue;

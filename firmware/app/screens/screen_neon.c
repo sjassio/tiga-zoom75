@@ -359,6 +359,13 @@ void neon_pick_move(int dx, int dy)
     GfxForceFullRedraw();
 }
 
+void neon_pick_step(int dir)
+{
+    s_set_last_ms = fr_millis();
+    color_pick_step(dir);
+    GfxForceFullRedraw();
+}
+
 void neon_pick_back(void)
 {
     s_set_last_ms = fr_millis();

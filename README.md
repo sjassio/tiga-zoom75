@@ -219,10 +219,12 @@ also closes by itself after 20 seconds without a key. Changes apply at once.
 
 Press **Fn+Enter** on **Text** or **Background**:
 
-1. **Grid**: move with the arrow keys through 78 colours, twelve hues plus
-   greys from light to dark. The screen shows each one straight away.
+1. **Grid**: move with the arrow keys (without Fn) through 78 colours, twelve
+   hues plus greys from light to dark. Fn+PgUp / Fn+PgDn step down / up and carry
+   on into the next column. The screen shows each one straight away.
    **Fn+Enter** goes on to the bars, **Esc** cancels.
-2. **Bars**: fine-tune if you like. ↑ / ↓ pick **Colour**, **Strength** or
+2. **Bars**: fine-tune if you like. A large clock and a colour block at the top
+   show what you are making, live. ↑ / ↓ pick **Colour**, **Strength** or
    **Light**, ← / → change it (hold to keep going). **Fn+Enter** saves,
    **Esc** goes back to the grid.
 

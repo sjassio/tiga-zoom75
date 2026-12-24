@@ -2,7 +2,7 @@
 """Set the Clock screen's colours live, over BLE, with no reload.
 
 Pokes the clock colour straight into the running meletricks and forces a full
-redraw, so the screen recolours immediately — the same live path as set_text.py.
+redraw, so the screen recolours immediately.
 
 You can give either a preset index (same order as the on-screen menus) or a free
 RGB565 value (--fg-rgb / --bg-rgb), which is what the Mac colour picker uses.

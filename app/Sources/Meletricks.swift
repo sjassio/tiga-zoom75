@@ -20,10 +20,8 @@ enum Mele {
     /// look up addresses in this one, so rebuilding `elf` without loading it
     /// can never make them write to the wrong place.
     static let loadedElf = "\(home)/firmware/meletricks.loaded.elf"
-    static let setTextPy = "\(tools)/set_text.py"
     static let setColorPy = "\(tools)/set_color.py"
     static let setVarPy = "\(tools)/set_var.py"
-    static let setReminderPy = "\(tools)/set_reminder.py"
     static let getVarsPy = "\(tools)/get_vars.py"
     static let setStatsPy = "\(tools)/set_stats.py"
     static let setTimePy = "\(tools)/set_time.py"
@@ -102,17 +100,6 @@ enum Mele {
         }
     }
 
-    /// Show a message under the clock live, no reload. Empty text clears it.
-    static func setText(_ text: String, done: @escaping (Bool, String) -> Void) {
-        runBundle([setTextPy, text.isEmpty ? "--clear" : text]) { tail in
-            if tail.contains("set text to") {
-                done(true, text.isEmpty ? "Message cleared" : "Message shown")
-            } else {
-                done(false, failureText(tail))
-            }
-        }
-    }
-
     /// Set the Clock screen's text and/or background colour live, no reload.
     /// Colours are raw RGB565 values (a preset or a freely picked colour).
     static func setColor(fgRGB: UInt16? = nil, bgRGB: UInt16? = nil,
@@ -172,27 +159,6 @@ enum Mele {
     static func setTime(done: @escaping (Bool, String) -> Void) {
         runBundle([setTimePy]) { tail in
             done(tail.contains("set time"), tail.contains("set time") ? "Time synced" : failureText(tail))
-        }
-    }
-
-    /// Put a reminder on the keyboard: the word is rendered on the Mac and the
-    /// keyboard's own clock shows it at hour:minute. `nil` text clears it.
-    static func setReminder(text: String?, hour: Int = 0, minute: Int = 0,
-                            done: @escaping (Bool, String) -> Void) {
-        var args = [setReminderPy]
-        if let text {
-            args += ["--text", text, "--at", String(format: "%02d:%02d", hour, minute)]
-        } else {
-            args += ["--clear"]
-        }
-        runBundle(args) { tail in
-            if tail.contains("set reminder") {
-                done(true, text == nil ? "Reminder cleared" : "Reminder set")
-            } else if tail.contains("no reminder page") {
-                done(false, "reload the screen first")
-            } else {
-                done(false, failureText(tail))
-            }
         }
     }
 

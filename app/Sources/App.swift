@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// Menu bar app: loads the custom screen onto the keyboard and tweaks it live —
-/// send text, and set the clock's text/background colour (presets or a freely
+/// change the settings, and set the clock's text/background colour (presets or a freely
 /// picked colour) without reloading.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
@@ -13,26 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // needs its own Bluetooth (everything goes through the BLE bundle).
     private var presenceWatcher: PresenceWatcher?
     private var autoLoadItem: NSMenuItem!
-    private var clearItem: NSMenuItem!
     private var meleBusy = false
     private var layoutMenu: NSMenu!
     private var durationMenu: NSMenu!
     private var timeFormatMenu: NSMenu!
-    private var reminderInfo: NSMenuItem!
-    private var clearReminderItem: NSMenuItem!
-    /// The reminder the app last put on the keyboard (kept so it can be shown in
-    /// the menu and sent again after a reload).
-    private var reminder: (text: String, fire: Date)? {
-        get {
-            guard let t = defaults.string(forKey: "reminderText"),
-                  let d = defaults.object(forKey: "reminderFire") as? Date, d > Date() else { return nil }
-            return (t, d)
-        }
-        set {
-            defaults.set(newValue?.text, forKey: "reminderText")
-            defaults.set(newValue?.fire, forKey: "reminderFire")
-        }
-    }
     private var clock12h: Int { defaults.integer(forKey: "clock12h") }      // 0 = 24-hour, 1 = 12-hour
     // Settings live in the keyboard's RAM and are lost when it powers off, so
     // the app remembers them and re-applies them after every load.
@@ -61,7 +45,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastTimeSync = Date.distantPast
     private var backupTimer: Timer?
     private var pendingVars: [String: String] = [:]
-    private var hasMessage = false
 
     // Live colour state. Colours are poked over BLE; while one poke runs, newer
     // picks are coalesced into these "pending" slots and sent when it finishes,
@@ -99,21 +82,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.autoenablesItems = false
         statusLine.isEnabled = false
         menu.addItem(statusLine)
-
-        // Message under the clock
-        menu.addItem(.separator())
-        menu.addItem(item("Show Message…", #selector(sendOwnText), key: "t", symbol: "text.bubble"))
-        clearItem = item("Clear Message", #selector(clearOwnText), symbol: "xmark.circle")
-        menu.addItem(clearItem)
-
-        // Reminder: a word that takes over the screen at a set time.
-        menu.addItem(.separator())
-        reminderInfo = NSMenuItem(title: "No reminder", action: nil, keyEquivalent: "")
-        reminderInfo.isEnabled = false
-        menu.addItem(reminderInfo)
-        menu.addItem(item("Set Reminder…", #selector(setReminder), key: "r", symbol: "bell"))
-        clearReminderItem = item("Clear Reminder", #selector(clearReminder), symbol: "bell.slash")
-        menu.addItem(clearReminderItem)
 
         // Clock colours: one window with a live preview; sent on Save.
         menu.addItem(.separator())
@@ -175,14 +143,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for it in layoutMenu.items { it.state = it.tag == layout ? .on : .off }
         for it in durationMenu.items { it.state = it.tag == duration ? .on : .off }
         for it in typeEchoMenu.items { it.state = Self.typeEchoChoices[it.tag].1 == typeEcho ? .on : .off }
-        if let r = reminder {
-            let f = DateFormatter()
-            f.dateFormat = "HH:mm"
-            reminderInfo.title = "Reminder at \(f.string(from: r.fire)): \(r.text)"
-        } else {
-            reminderInfo.title = "No reminder"
-        }
-        clearReminderItem.isEnabled = reminder != nil
         for it in timeFormatMenu.items { it.state = it.tag == clock12h ? .on : .off }
     }
 
@@ -284,8 +244,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         flushVars()
     }
 
-    private var resendReminder = false
-
     private func flushVars() {
         if !meleBusy, pendingVars.isEmpty, restoreStats {
             restoreStats = false
@@ -300,11 +258,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 return
             }
-        }
-        if !meleBusy, pendingVars.isEmpty, resendReminder {
-            resendReminder = false
-            if let r = reminder { sendReminder(text: r.text, fire: r.fire) }
-            return
         }
         guard !meleBusy, !pendingVars.isEmpty else { return }
         let vars = pendingVars
@@ -361,87 +314,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.meleBusy = false
             self.lastResult = ok ? "Screen loaded" : "Load failed: \(msg)"
             if ok {
-                self.hasMessage = false
                 self.pendingVars = self.allVars()
                 self.restoreStats = true
-                self.resendReminder = true
                 self.lastTimeSync = Date()        // the loader sets the clock
             }
             self.presenceWatcher?.suppressUntil = Date().addingTimeInterval(30)
-            self.flushColors()
-            self.flushVars()
-        }
-    }
-
-    @objc private func sendOwnText() {
-        guard let text = prompt(
-            title: "Show a message",
-            info: "Appears under the clock right away. Up to 63 characters.")
-        else { return }
-        setMessage(text)
-    }
-
-    @objc private func clearOwnText() { setMessage("") }
-
-    private func setMessage(_ text: String) {
-        guard !meleBusy else { lastResult = "Busy — try again in a moment"; return }
-        meleBusy = true
-        lastResult = text.isEmpty ? "Clearing message…" : "Sending message…"
-        Mele.setText(text) { [weak self] ok, msg in
-            guard let self else { return }
-            self.meleBusy = false
-            self.lastResult = ok ? msg : "Message failed: \(msg)"
-            if ok { self.hasMessage = !text.isEmpty }
-            self.flushColors()
-            self.flushVars()
-        }
-    }
-
-    // MARK: Reminder
-
-    @objc private func setReminder() {
-        let alert = NSAlert()
-        alert.messageText = "Set a reminder"
-        alert.informativeText = "At this time the keyboard screen switches to the word. Press Esc on the keyboard to dismiss it."
-        alert.addButton(withTitle: "Set")
-        alert.addButton(withTitle: "Cancel")
-        let field = NSTextField(frame: NSRect(x: 0, y: 34, width: 300, height: 24))
-        field.placeholderString = "Word or short text"
-        let picker = NSDatePicker(frame: NSRect(x: 0, y: 0, width: 110, height: 26))
-        picker.datePickerStyle = .textFieldAndStepper
-        picker.datePickerElements = [.hourMinute]
-        picker.dateValue = Date().addingTimeInterval(15 * 60)
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 60))
-        box.addSubview(field)
-        box.addSubview(picker)
-        alert.accessoryView = box
-        alert.window.initialFirstResponder = field
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-
-        // The picker gives a time of day; use its next occurrence.
-        let cal = Calendar.current
-        let hm = cal.dateComponents([.hour, .minute], from: picker.dateValue)
-        guard let fire = cal.nextDate(after: Date(), matching: hm, matchingPolicy: .nextTime) else { return }
-        sendReminder(text: text, fire: fire)
-    }
-
-    @objc private func clearReminder() { sendReminder(text: nil, fire: nil) }
-
-    private func sendReminder(text: String?, fire: Date?) {
-        guard !meleBusy else { lastResult = "Busy — try again in a moment"; return }
-        meleBusy = true
-        lastResult = text == nil ? "Clearing reminder…" : "Sending reminder…"
-        let hm = fire.map { Calendar.current.dateComponents([.hour, .minute], from: $0) }
-        Mele.setReminder(text: text, hour: hm?.hour ?? 0, minute: hm?.minute ?? 0) { [weak self] ok, msg in
-            guard let self else { return }
-            self.meleBusy = false
-            self.lastResult = ok ? msg : "Reminder failed: \(msg)"
-            if ok {
-                if let text, let fire { self.reminder = (text, fire) } else { self.reminder = nil }
-            }
             self.flushColors()
             self.flushVars()
         }
@@ -503,23 +380,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         presenceWatcher!.enabled.toggle()
         sender.state = presenceWatcher!.enabled ? .on : .off
         log("auto-load \(presenceWatcher!.enabled ? "on" : "off")")
-    }
-
-    // MARK: Dialog
-
-    private func prompt(title: String, info: String) -> String? {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = info
-        alert.addButton(withTitle: "Show")
-        alert.addButton(withTitle: "Cancel")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        field.placeholderString = "Message"
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
     }
 }

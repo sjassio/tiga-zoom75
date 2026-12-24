@@ -178,7 +178,7 @@ static void screen_toggle_tick(void)
         if (!(s_asleep && s_forced_off)) screen_off(now);
     } else if (val == 1u) {
         if (s_asleep) screen_on(now);
-        /* A reminder or the focus timer woke the screen while it was switched
+        /* The focus timer woke the screen while it was switched
          * off with Fn+Del. The keyboard still thinks the screen is off and
          * sends no keys, so Esc cannot reach us: this Fn+Del ("on") is the
          * only key that can, and it dismisses the alert. */
@@ -284,10 +284,6 @@ static void handle_input(void)
             /* Keys a page uses itself are never echoed. Everything else is
              * echoed on the clock page (Type Screen "Clock only") or on every
              * page ("All pages"). */
-            if (top == &s_neon_scr && neon_on_reminder_page() && ev.code == 0x29) {
-                neon_reminder_dismiss();                         /* Esc */
-                continue;
-            }
             if (top == &s_neon_scr && neon_on_focus_page()) {
                 if (ev.code == 0x29) { neon_focus_reset();     continue; } /* Esc */
                 if (ev.code == 0x50) { neon_focus_adjust(-1);  continue; } /* Left */
@@ -351,7 +347,7 @@ static void handle_input(void)
         }
 
 
-        /* The clock screen's pages: clock, focus, reminder, settings, stats.
+        /* The clock screen's pages: clock, focus, settings, stats.
          * Fn+PgUp goes to the next page and Fn+PgDn to the previous one. On the
          * settings page Fn+Enter steps into the list; from then on Fn+PgUp
          * moves the selection down and Fn+PgDn up, Fn+Enter changes the
@@ -372,10 +368,6 @@ static void handle_input(void)
             }
             if (neon_on_focus_page()) {
                 if (lcd_code == KBD_LCD_ENTER) neon_focus_press();
-                continue;
-            }
-            if (lcd_code == KBD_LCD_BACK && neon_on_reminder_page()) {
-                neon_reminder_dismiss();
                 continue;
             }
         }
@@ -574,7 +566,7 @@ FR_TASK(app_loop, 0x80000)
         fw_rtc_set(packed);
         GfxForceFullRedraw();
     }
-    if (neon_reminder_poll() || neon_focus_poll()) {   /* due: show it */
+    if (neon_focus_poll()) {                 /* time is up: show it */
         if (s_asleep && s_forced_off) { s_woke_while_off = 1; neon_alert_fndel(1); }
         if (s_asleep) { s_asleep = 0; s_forced_off = 0; lcd_wake(); }
         s_last_activity_ms = fr_millis();

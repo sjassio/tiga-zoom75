@@ -67,6 +67,7 @@ mkdir -p "$TIGA_HOME/tools" "$TIGA_HOME/firmware" "$(dirname "$LOG")"
 
 # ---- 4. Tools and firmware ---------------------------------------------------
 cp "$SRC"/tools/*.py "$TIGA_HOME/tools/"
+rm -f "$TIGA_HOME/tools/set_text.py" "$TIGA_HOME/tools/set_reminder.py"   # tools of older versions
 cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py \
    "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$TIGA_HOME/tools/"
 cp "$SRC/prebuilt/meletricks.elf" "$TIGA_HOME/firmware/meletricks.elf"

@@ -41,7 +41,7 @@ cat >"$APP/Contents/Info.plist" <<PLIST
 	<key>LSMinimumSystemVersion</key><string>12.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Tiga Display sends screens to your Zoom75 TIGA keyboard over Bluetooth.</string>
+	<string>Tiga Display sends screens to your Zoom keyboard over Bluetooth.</string>
 </dict>
 </plist>
 PLIST

@@ -15,17 +15,33 @@ enum Mele {
     static let tools = "\(home)/tools"
     static let bleApp = "\(home)/Tiga BLE.app"
     static let loaderPy = "\(tools)/tweakloader.py"
-    static let elf = "\(home)/firmware/meletricks.elf"
+
+    /// A keyboard the firmware is built for. Each has its own build; the loader
+    /// refuses the wrong one. Same list as firmware/tools/TweakLoader/boards.py.
+    struct Board: Equatable {
+        let key: String        // what the tools take as --board
+        let title: String
+        let bleName: String    // lower case
+        /// The Zoom75 TIGA has the plain file names (see tools/tiga_paths.py).
+        var fileSuffix: String { key == "zoom75tiga" ? "" : "-\(key)" }
+    }
+    static let boards = [
+        Board(key: "zoom75tiga", title: "Zoom75 TIGA", bleName: "zoom75 tiga"),
+        Board(key: "zoomtkldyna", title: "Zoom TKL Dyna", bleName: "zoom tkl dyna"),
+    ]
+    /// The keyboard the app works with now (menu: Keyboard).
+    static var board = boards[0]
+
+    static var elf: String { "\(home)/firmware/meletricks\(board.fileSuffix).elf" }
     /// Copy of the ELF that is running on the keyboard. The live-settings scripts
     /// look up addresses in this one, so rebuilding `elf` without loading it
     /// can never make them write to the wrong place.
-    static let loadedElf = "\(home)/firmware/meletricks.loaded.elf"
+    static var loadedElf: String { "\(home)/firmware/meletricks\(board.fileSuffix).loaded.elf" }
     static let setColorPy = "\(tools)/set_color.py"
     static let setVarPy = "\(tools)/set_var.py"
     static let getVarsPy = "\(tools)/get_vars.py"
     static let setStatsPy = "\(tools)/set_stats.py"
     static let setTimePy = "\(tools)/set_time.py"
-    static let deviceName = "zoom75 tiga"
 
     /// True once install.sh has set up the tools and the Bluetooth helper.
     static var installed: Bool {
@@ -75,7 +91,7 @@ enum Mele {
     /// Retries the whole load on a flaky disconnect or a hook that didn't
     /// stick, up to maxAttempts. Never two loads at once.
     static func loadScreen(attempt: Int = 1, done: @escaping (Bool, String) -> Void) {
-        runBundle([loaderPy, "upload", elf, "--name", deviceName, "--verify"]) { tail in
+        runBundle([loaderPy, "upload", elf, "--board", board.key, "--verify"]) { tail in
             if tail.contains("LIVE") {
                 try? FileManager.default.removeItem(atPath: loadedElf)
                 try? FileManager.default.copyItem(atPath: elf, toPath: loadedElf)
@@ -95,7 +111,7 @@ enum Mele {
 
     /// Check (over BLE, via the loader's `verify`) whether meletricks is live.
     static func verifyLoaded(done: @escaping (Bool) -> Void) {
-        runBundle([loaderPy, "verify", elf, "--name", deviceName]) { tail in
+        runBundle([loaderPy, "verify", elf, "--board", board.key]) { tail in
             done(tail.contains("LIVE"))
         }
     }
@@ -104,7 +120,7 @@ enum Mele {
     /// Colours are raw RGB565 values (a preset or a freely picked colour).
     static func setColor(fgRGB: UInt16? = nil, bgRGB: UInt16? = nil,
                          done: @escaping (Bool, String) -> Void) {
-        var args = [setColorPy]
+        var args = [setColorPy, "--board", board.key]
         if let fgRGB { args += ["--fg-rgb", String(format: "0x%04X", fgRGB)] }
         if let bgRGB { args += ["--bg-rgb", String(format: "0x%04X", bgRGB)] }
         runBundle(args) { tail in
@@ -119,7 +135,7 @@ enum Mele {
     /// Set firmware settings live, no reload. Each entry is "name=value:type"
     /// (see tools/set_var.py).
     static func setVars(_ vars: [String], done: @escaping (Bool, String) -> Void) {
-        runBundle([setVarPy] + vars) { tail in
+        runBundle([setVarPy, "--board", board.key] + vars) { tail in
             if tail.contains("set vars") {
                 done(true, "Settings applied")
             } else {
@@ -133,7 +149,7 @@ enum Mele {
     /// The typing-statistics block (hex) is passed separately: it goes back
     /// onto the keyboard after a reload so the counts and records survive.
     static func getVars(done: @escaping ([String: Int], String?) -> Void) {
-        runBundle([getVarsPy]) { tail in
+        runBundle([getVarsPy, "--board", board.key]) { tail in
             var out: [String: Int] = [:]
             var stats: String?
             if let line = tail.split(separator: "\n").last(where: { $0.hasPrefix("vars ") }) {
@@ -150,20 +166,22 @@ enum Mele {
 
     /// Put a saved statistics block back (after a reload).
     static func setStats(_ hex: String, done: @escaping (Bool, String) -> Void) {
-        runBundle([setStatsPy, hex]) { tail in
+        runBundle([setStatsPy, "--board", board.key, hex]) { tail in
             done(tail.contains("set stats"), tail.contains("set stats") ? "Statistics restored" : failureText(tail))
         }
     }
 
     /// Set the keyboard's clock to the Mac's time, no reload.
     static func setTime(done: @escaping (Bool, String) -> Void) {
-        runBundle([setTimePy]) { tail in
+        runBundle([setTimePy, "--board", board.key]) { tail in
             done(tail.contains("set time"), tail.contains("set time") ? "Time synced" : failureText(tail))
         }
     }
 
     private static func failureText(_ tail: String) -> String {
-        if tail.contains("not found") { return "screen not found (is it on?)" }
+        if tail.contains("not found") || tail.contains("No devices match") {
+            return "\(board.title) screen not found (is it on?)"
+        }
         if tail.contains("disconnected") { return "connection dropped (try again)" }
         if tail.isEmpty { return "no response from the loader" }
         return tail
@@ -175,10 +193,10 @@ enum Mele {
 /// does not block the Python loader's own connection.
 final class PresenceWatcher: NSObject, CBCentralManagerDelegate {
     private var central: CBCentralManager!
-    private var present = false
-    private var lastSeen = Date.distantPast
-    /// Called once each time the display freshly appears (and auto-load is on).
-    var onFreshAppearance: () -> Void = {}
+    /// When each keyboard that is present was last seen, by board key.
+    private var lastSeen: [String: Date] = [:]
+    /// Called once each time a display freshly appears (and auto-load is on).
+    var onFreshAppearance: (Mele.Board) -> Void = { _ in }
     var enabled = false
     /// Set while a load is running (or just ran) so advertising changes during the
     /// load don't look like a fresh appearance and retrigger it.
@@ -188,9 +206,9 @@ final class PresenceWatcher: NSObject, CBCentralManagerDelegate {
         super.init()
         central = CBCentralManager(delegate: self, queue: .main)
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            guard let self, self.present else { return }
+            guard let self else { return }
             // No advertisement for a while → treat as gone; next sighting is fresh.
-            if Date().timeIntervalSince(self.lastSeen) > 6 { self.present = false }
+            self.lastSeen = self.lastSeen.filter { Date().timeIntervalSince($0.value) <= 6 }
         }
     }
 
@@ -204,11 +222,9 @@ final class PresenceWatcher: NSObject, CBCentralManagerDelegate {
     ) {
         let name = ((advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? p.name)?
             .trimmingCharacters(in: .whitespaces).lowercased()
-        guard name == Mele.deviceName else { return }
-        lastSeen = Date()
-        if !present {
-            present = true
-            if enabled && Date() >= suppressUntil { onFreshAppearance() }
-        }
+        guard let board = Mele.boards.first(where: { $0.bleName == name }) else { return }
+        let fresh = lastSeen[board.key] == nil
+        lastSeen[board.key] = Date()
+        if fresh, enabled, Date() >= suppressUntil { onFreshAppearance(board) }
     }
 }

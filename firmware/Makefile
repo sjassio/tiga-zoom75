@@ -131,22 +131,25 @@ clean:
 # ── Flash over BLE ────────────────────────────────────────────────────
 #
 # `make upload` builds the firmware and pushes it to the keyboard over
-# BLE via tools/TweakLoader.  Device discovery scans for advertisements
-# whose name contains $(DEVICE_FILTER) — exact one match auto-flashes,
-# multiple matches prompt; override either:
+# BLE via tools/TweakLoader.  Device discovery looks for the display of
+# $(BOARD) — exact one match auto-flashes, multiple matches prompt.  The
+# loader refuses a build that is not for the keyboard it found (see
+# tools/TweakLoader/boards.py); override either:
 #
-#   make upload                          # scan, filter by name
-#   make upload DEVICE_FILTER="my kbd"   # different name substring
+#   make upload                          # scan for this board
+#   make upload DEVICE_FILTER="my kbd" UPLOAD_FLAGS=--any-device
+#                                        # name substring, no board check
 #   make upload DEVICE=AA:BB:CC:DD:EE:FF # explicit address, skip scan
 #
 # Requires capstone, bleak, pyelftools (the stubs are assembled by
 # tools/TweakLoader/thumb_asm.py; Keystone is no longer needed).
 
-DEVICE_FILTER ?= ZOOM TKL
+DEVICE_FILTER ?=
+UPLOAD_FLAGS  ?=
 DEVICE        ?=
 TWEAKLOADER   := tools/TweakLoader/tweakloader.py
 
-upload_args = $(if $(DEVICE),--device $(DEVICE),--name "$(DEVICE_FILTER)")
+upload_args = $(if $(DEVICE),--device $(DEVICE),$(if $(DEVICE_FILTER),--name "$(DEVICE_FILTER)",--board $(BOARD))) $(UPLOAD_FLAGS)
 
 .PHONY: upload scan
 

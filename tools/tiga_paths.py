@@ -13,14 +13,28 @@ TIGA_HOME environment variable):
                                       the keyboard (get_vars.py), put back by
                                       restore.py after every load
 
-The live-settings scripts look up variable addresses in meletricks.loaded.elf,
-the exact build that is running on the keyboard, so a newer firmware file that
-has not been loaded yet can never make them write to the wrong place.
+Every keyboard has its own firmware, loaded copy and backup. The names above
+are those of the Zoom75 TIGA; other boards add their key, for example
+meletricks-zoomtkldyna.elf, meletricks-zoomtkldyna.loaded.elf and
+backup-zoomtkldyna.txt.
+
+The live-settings scripts look up variable addresses in the .loaded.elf, the
+exact build that is running on the keyboard, so a newer firmware file that has
+not been loaded yet can never make them write to the wrong place.
 """
 import os
 from pathlib import Path
 
 HOME = Path(os.environ.get("TIGA_HOME", Path.home() / "Library/Application Support/Tiga"))
-FIRMWARE = HOME / "firmware" / "meletricks.elf"
-LOADED_ELF = str(HOME / "firmware" / "meletricks.loaded.elf")
-BACKUP = HOME / "backup.txt"
+
+
+def _suffix(board):
+    return "" if board.key == "zoom75tiga" else f"-{board.key}"
+
+
+def loaded_elf(board):
+    return HOME / "firmware" / f"meletricks{_suffix(board)}.loaded.elf"
+
+
+def backup(board):
+    return HOME / f"backup{_suffix(board)}.txt"

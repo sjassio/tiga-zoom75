@@ -21,15 +21,14 @@ import os
 import struct
 import sys
 
-from bleak import BleakClient, BleakScanner
+from bleak import BleakClient
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiga_paths import LOADED_ELF  # noqa: E402
+from display import find_display, take_board_arg  # noqa: E402
+from tiga_paths import loaded_elf  # noqa: E402
 
-NAME = "zoom75 tiga"
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
-ELF = LOADED_ELF   # the build that is running (see tiga_paths.py)
 
 # Preset palettes — must match CLOCK_COLOR_VALUES / CLOCK_BG_VALUES in settings.c.
 FG_PRESETS = [0xFFFF, 0x2D13, 0x84C0, 0xCA42, 0x6B98, 0xD985]
@@ -51,10 +50,12 @@ def write_cmd(addr, data):
     return b"\x07" + struct.pack("H", n + 6) + struct.pack("I", addr) + struct.pack("H", n) + data
 
 
-async def main(fg_rgb, bg_rgb):
-    fg_addr = sym_addr(ELF, "g_clock_fg")        # u16 live clock text colour
-    bg_addr = sym_addr(ELF, "g_clock_bg")        # u16 live clock background
-    redraw_addr = sym_addr(ELF, "s_last_drawn")  # GfxScreen* ; NULL => full redraw
+async def main(fg_rgb, bg_rgb, board):
+    device, board = await find_display(board)
+    elf = loaded_elf(board)
+    fg_addr = sym_addr(elf, "g_clock_fg")        # u16 live clock text colour
+    bg_addr = sym_addr(elf, "g_clock_bg")        # u16 live clock background
+    redraw_addr = sym_addr(elf, "s_last_drawn")  # GfxScreen* ; NULL => full redraw
 
     writes = []
     if fg_rgb is not None:
@@ -62,15 +63,6 @@ async def main(fg_rgb, bg_rgb):
     if bg_rgb is not None:
         writes.append((bg_addr, struct.pack("<H", bg_rgb)))
     writes.append((redraw_addr, struct.pack("<I", 0)))   # force redraw next frame
-
-    print("scanning for the display...", flush=True)
-    device = None
-    for d in await BleakScanner.discover(timeout=6.0):
-        if (d.name or "").strip().lower() == NAME:
-            device = d
-            break
-    if device is None:
-        sys.exit("display 'Zoom75 Tiga' not found over Bluetooth")
 
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
@@ -89,6 +81,7 @@ def parse_rgb(s):
 
 
 if __name__ == "__main__":
+    chosen = take_board_arg()
     p = argparse.ArgumentParser(description="Set Clock screen colours live over BLE.")
     p.add_argument("--fg", type=int, help="preset foreground index 0..5")
     p.add_argument("--bg", type=int, help="preset background index 0..5")
@@ -113,4 +106,4 @@ if __name__ == "__main__":
 
     if fg is None and bg is None:
         sys.exit(__doc__)
-    asyncio.run(main(fg, bg))
+    asyncio.run(main(fg, bg, chosen))

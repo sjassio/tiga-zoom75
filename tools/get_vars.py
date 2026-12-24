@@ -13,16 +13,15 @@ import os
 import struct
 import sys
 
-from bleak import BleakClient, BleakScanner
+from bleak import BleakClient
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiga_paths import BACKUP, LOADED_ELF  # noqa: E402
+from display import find_display, take_board_arg  # noqa: E402
+from tiga_paths import backup, loaded_elf  # noqa: E402
 
-NAME = "zoom75 tiga"
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
 CHAR_R = "02f00000-0000-0000-0000-00000000ff00"
-ELF = LOADED_ELF   # the build that is running (see tiga_paths.py)
 MAGIC = 0x54494741
 VARS = {"g_kbd_layout": "B", "g_clock_fg": "H", "g_clock_bg": "H", "g_clock_12h": "B",
         "g_type_hold_ms": "H", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B",
@@ -33,8 +32,12 @@ LIMIT = {"g_kbd_layout": 4, "g_clock_12h": 1, "g_sleep_idx": 4, "g_type_hold_ms"
 STATS_MAGIC = 0x53544154
 
 
-async def main():
-    with open(ELF, "rb") as f:
+async def main(board):
+    device, board = await find_display(board)
+    if not loaded_elf(board).exists():       # never loaded onto this keyboard
+        print("vars none")
+        return
+    with open(loaded_elf(board), "rb") as f:
         found = {s.name: s for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
                  if s.name in VARS or s.name in ("g_vars_magic", "g_stats")}
     syms = {n: s["st_value"] for n, s in found.items()}
@@ -43,14 +46,6 @@ async def main():
     if "g_vars_magic" not in syms or any(v not in syms for v in VARS if v not in OPTIONAL):
         print("vars none")
         return
-    print("scanning for the display...")
-    device = None
-    for d in await BleakScanner.discover(timeout=6.0):
-        if (d.name or "").strip().lower() == NAME:
-            device = d
-            break
-    if device is None:
-        sys.exit("display 'Zoom75 Tiga' not found over Bluetooth")
 
     async def read(client, addr):
         await client.write_gatt_char(CHAR_W, b"\x08\x00\x06" + struct.pack("I", addr) + struct.pack("H", 16))
@@ -82,18 +77,18 @@ async def main():
     if stats_size and len(stats) == stats_size and struct.unpack_from("<I", stats)[0] == STATS_MAGIC:
         line += " stats=" + stats.hex()
     print(line)
-    save_backup(line, stats)
+    save_backup(backup(board), line, stats)
 
 
 BEST_DAY = 64            # offset of best_day in stats_t; records never go down
 
 
-def save_backup(line, stats):
-    """Keep the last good reading in backup.txt, so a load (install.sh, Load
-    Tiga Screen, the app) can put settings and stats back. A block with a
-    lower best day than the saved one is a fresh, empty screen: keep the old."""
+def save_backup(path, line, stats):
+    """Keep the last good reading in this keyboard's backup file, so a load
+    (install.sh, Load Tiga Screen, the app) can put settings and stats back.
+    A block with a lower best day than the saved one is a fresh, empty screen: keep the old."""
     try:
-        old = BACKUP.read_text().split()
+        old = path.read_text().split()
         old_stats = next((bytes.fromhex(w[6:]) for w in old if w.startswith("stats=")), b"")
     except (OSError, ValueError):
         old_stats = b""
@@ -103,10 +98,10 @@ def save_backup(line, stats):
             print("backup kept (the keyboard has fewer stats than the backup)")
             return
     try:
-        BACKUP.write_text(line + "\n")
+        path.write_text(line + "\n")
     except OSError as e:
         print(f"backup not written: {e}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(take_board_arg()))

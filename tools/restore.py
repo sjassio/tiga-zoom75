@@ -13,13 +13,13 @@ import os
 import struct
 import sys
 
-from bleak import BleakClient, BleakScanner
+from bleak import BleakClient
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiga_paths import BACKUP, LOADED_ELF  # noqa: E402
+from display import find_display, take_board_arg  # noqa: E402
+from tiga_paths import backup, loaded_elf  # noqa: E402
 
-NAME = "zoom75 tiga"
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
 STATS_MIN = 72
 STATS_MAGIC = 0x53544154
@@ -56,41 +56,28 @@ def plan(line, syms):
     return writes
 
 
-async def send(writes):
-    print("scanning for the display...")
-    device = None
-    for d in await BleakScanner.discover(timeout=6.0):
-        if (d.name or "").strip().lower() == NAME:
-            device = d
-            break
-    if device is None:
-        sys.exit("display 'Zoom75 Tiga' not found over Bluetooth")
-    async with BleakClient(device.address) as client:
-        await asyncio.sleep(0.3)
-        for addr, data in writes:
-            await client.write_gatt_char(CHAR_W, write_cmd(addr, data))
-
-
-def main():
-    if len(sys.argv) > 1:
-        line = sys.argv[1]
-    else:
+async def main(board):
+    line = sys.argv[1] if len(sys.argv) > 1 else None
+    device, board = await find_display(board)
+    if line is None:
         try:
-            line = BACKUP.read_text().strip()
+            line = backup(board).read_text().strip()
         except OSError:
             print("restore: no backup yet")
             return
     if not line.startswith("vars ") or line == "vars none":
         print("restore: nothing to restore")
         return
-    with open(LOADED_ELF, "rb") as f:
+    with open(loaded_elf(board), "rb") as f:
         syms = {s.name: (s["st_value"], s["st_size"])
                 for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
                 if s.name in VARS or s.name in ("g_stats", "g_type_fade_ms", "s_last_drawn")}
-    writes = plan(line, syms)
-    asyncio.run(send(writes))
+    async with BleakClient(device.address) as client:
+        await asyncio.sleep(0.3)
+        for addr, data in plan(line, syms):
+            await client.write_gatt_char(CHAR_W, write_cmd(addr, data))
     print("restored settings and stats")
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main(take_board_arg()))

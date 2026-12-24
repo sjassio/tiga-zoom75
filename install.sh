@@ -2,7 +2,7 @@
 # Tiga Zoom75 screen installer for macOS.
 #
 # Sets up everything needed to load the custom screen onto the display of a
-# Meletrix Zoom75 TIGA, then loads it. No Homebrew, no Xcode: it uses "uv"
+# Meletrix Zoom75 TIGA or Zoom TKL Dyna, then loads it. No Homebrew, no Xcode: it uses "uv"
 # (a single small program from astral.sh) to fetch Python and the Bluetooth
 # libraries into one folder:
 #
@@ -69,8 +69,9 @@ mkdir -p "$TIGA_HOME/tools" "$TIGA_HOME/firmware" "$(dirname "$LOG")"
 cp "$SRC"/tools/*.py "$TIGA_HOME/tools/"
 rm -f "$TIGA_HOME/tools/set_text.py" "$TIGA_HOME/tools/set_reminder.py"   # tools of older versions
 cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py \
-   "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$TIGA_HOME/tools/"
-cp "$SRC/prebuilt/meletricks.elf" "$TIGA_HOME/firmware/meletricks.elf"
+   "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$SRC"/firmware/tools/TweakLoader/boards.py "$TIGA_HOME/tools/"
+# One build per keyboard: meletricks.elf is for the Zoom75 TIGA.
+cp "$SRC/prebuilt/meletricks.elf" "$SRC/prebuilt/meletricks-zoomtkldyna.elf" "$TIGA_HOME/firmware/"
 
 # ---- 5. Bluetooth helper ----------------------------------------------------
 # macOS only lets an app with a Bluetooth usage description use Bluetooth, and
@@ -98,7 +99,7 @@ cat >"$BLE/Contents/Info.plist" <<'PLIST'
 	<key>CFBundleVersion</key><string>1</string>
 	<key>LSUIElement</key><true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Tiga BLE loads and updates the screen of your Zoom75 TIGA keyboard over Bluetooth.</string>
+	<string>Tiga BLE loads and updates the screen of your Zoom keyboard over Bluetooth.</string>
 </dict>
 </plist>
 PLIST
@@ -109,38 +110,86 @@ LOADER="$TIGA_HOME/Load Tiga Screen.command"
 cat >"$LOADER" <<'LOAD'
 #!/bin/bash
 # Loads the Tiga screen onto the keyboard. Double-click after switching the keyboard on.
+# Works out which keyboard is on and gives it its own firmware. With two on, it does both.
 TIGA_HOME="$(cd "$(dirname "$0")" && pwd)"
 LOG="$HOME/Library/Logs/TigaDisplay/ble-runner.log"
-FW="$TIGA_HOME/firmware/meletricks.elf"
 BLE="$TIGA_HOME/Tiga BLE.app"
-echo "Loading the Tiga screen (about 2 minutes). Keep the keyboard on and near this Mac."
-# Save the settings and typing stats of the screen that is running now (if it
-# is ours) to backup.txt; they are put back after the load.
-if [ -f "$TIGA_HOME/firmware/meletricks.loaded.elf" ]; then
-	open -W -n "$BLE" --args "$TIGA_HOME/tools/get_vars.py"
-	grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
-fi
-for attempt in 1 2 3; do
+
+# Run one of the Python tools with Bluetooth permission; its output lands in $LOG.
+tool() {
 	: > "$LOG"
-	open -W -n "$BLE" --args "$TIGA_HOME/tools/tweakloader.py" upload "$FW" --name "zoom75 tiga" --verify
-	if grep -q "is LIVE" "$LOG"; then
-		cp "$FW" "$TIGA_HOME/firmware/meletricks.loaded.elf"
-		if [ -f "$TIGA_HOME/backup.txt" ]; then
-			sleep 3
-			open -W -n "$BLE" --args "$TIGA_HOME/tools/restore.py"
-			grep -q "^restored" "$LOG" && echo "Put your settings and stats back." \
-				|| echo "Could not put the settings and stats back: $(tail -1 "$LOG")"
-		fi
-		echo "Done: the Tiga screen is running."
-		exit 0
+	open -W -n "$BLE" --args "$TIGA_HOME/tools/$1" "${@:2}"
+}
+
+# load_board KEY: load the screen onto that keyboard.
+load_board() {
+	local board="$1" suffix title attempt
+	# The Zoom75 TIGA has the plain file names (see tools/tiga_paths.py).
+	case "$board" in
+		zoom75tiga)  suffix="";        title="Zoom75 TIGA" ;;
+		zoomtkldyna) suffix="-$board"; title="Zoom TKL Dyna" ;;
+		*)           suffix="-$board"; title="$board" ;;
+	esac
+	local fw="$TIGA_HOME/firmware/meletricks$suffix.elf"
+	local loaded="$TIGA_HOME/firmware/meletricks$suffix.loaded.elf"
+	echo "Loading the Tiga screen onto your $title (about 2 minutes). Keep it on and near this Mac."
+	# Save the settings and typing stats of the screen that is running now (if it
+	# is ours) to this keyboard's backup file; they are put back after the load.
+	if [ -f "$loaded" ]; then
+		tool get_vars.py --board "$board"
+		grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
 	fi
-	echo "Attempt $attempt did not finish: $(tail -1 "$LOG")"
-	sleep 4
+	for attempt in 1 2 3; do
+		tool tweakloader.py upload "$fw" --board "$board" --verify
+		if grep -q "is LIVE" "$LOG"; then
+			cp "$fw" "$loaded"
+			if [ -f "$TIGA_HOME/backup$suffix.txt" ]; then
+				sleep 3
+				tool restore.py --board "$board"
+				grep -q "^restored" "$LOG" && echo "Put your settings and stats back." \
+					|| echo "Could not put the settings and stats back: $(tail -1 "$LOG")"
+			fi
+			echo "Done: the Tiga screen is running on your $title."
+			return 0
+		fi
+		echo "Attempt $attempt did not finish: $(tail -1 "$LOG")"
+		sleep 4
+	done
+	echo "Could not load the screen onto your $title. If the keyboard screen froze, switch the"
+	echo "keyboard off and on and try again."
+	return 1
+}
+
+echo "Looking for your keyboard..."
+boards=""
+for attempt in 1 2 3; do
+	tool find_keyboards.py
+	boards="$(sed -n 's/^keyboard //p' "$LOG")"
+	[ -z "$boards" ] || break
+	sleep 2
 done
-echo "Could not load the screen. Is Bluetooth on, and did you allow \"Tiga BLE\" to use it"
-echo "(System Settings > Privacy & Security > Bluetooth)? If the keyboard screen froze,"
-echo "switch the keyboard off and on and try again."
-exit 1
+if [ -z "$boards" ]; then
+	if ! grep -q "no supported keyboard found" "$LOG"; then
+		echo "Could not search over Bluetooth: $(tail -1 "$LOG")"
+		echo "Is Bluetooth on, and did you allow \"Tiga BLE\" to use it"
+		echo "(System Settings > Privacy & Security > Bluetooth)?"
+		exit 1
+	fi
+	echo "Your Mac could not find the screen of a Zoom75 TIGA or Zoom TKL Dyna. The screen is a"
+	echo "Bluetooth device of its own, and it is probably hidden because something else is"
+	echo "connected to it."
+	echo "  1. Quit or disconnect everything that may use the screen: the Tiga Display app, a web"
+	echo "     tool in Chrome, an app on your phone."
+	echo "  2. Switch the keyboard off and on."
+	echo "  3. Double-click \"Load Tiga Screen\" again right away. It is in this folder:"
+	echo "     $TIGA_HOME"
+	exit 1
+fi
+status=0
+for board in $boards; do
+	load_board "$board" || status=1
+done
+exit $status
 LOAD
 chmod +x "$LOADER"
 

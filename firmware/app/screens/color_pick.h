@@ -10,6 +10,7 @@
 
 void     color_pick_open(int background, GfxColor fg, GfxColor bg);
 void     color_pick_move(int dx, int dy);   /* +1 / -1; dy > 0 is down */
+void     color_pick_step(int dir);          /* Fn keys: +1 down, -1 up, on into the next column */
 int      color_pick_enter(void);            /* 1 = chosen: read it with _value */
 int      color_pick_back(void);             /* 1 = close, 0 = went back to the grid */
 int      color_pick_is_background(void);

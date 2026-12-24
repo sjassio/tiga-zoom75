@@ -13,15 +13,14 @@ import os
 import struct
 import sys
 
-from bleak import BleakClient, BleakScanner
+from bleak import BleakClient
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiga_paths import LOADED_ELF  # noqa: E402
+from display import find_display, take_board_arg  # noqa: E402
+from tiga_paths import loaded_elf  # noqa: E402
 
-NAME = "zoom75 tiga"
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
-ELF = LOADED_ELF   # the build that is running (see tiga_paths.py)
 STATS_MIN = 72           # sizeof(stats_t) before the average WPM was added
 STATS_MAGIC = 0x53544154
 
@@ -31,10 +30,11 @@ def write_cmd(addr, data):
     return b"\x07" + struct.pack("H", n + 6) + struct.pack("I", addr) + struct.pack("H", n) + data
 
 
-async def main(blob):
+async def main(blob, board):
     if len(blob) < STATS_MIN or struct.unpack_from("<I", blob)[0] != STATS_MAGIC:
         sys.exit("not a statistics block")
-    with open(ELF, "rb") as f:
+    device, board = await find_display(board)
+    with open(loaded_elf(board), "rb") as f:
         found = {s.name: s for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
                  if s.name in ("g_stats", "s_last_drawn")}
     if "g_stats" not in found:
@@ -44,14 +44,6 @@ async def main(blob):
     # leaves the new fields at 0 ("no data"), a newer, longer one is cut.
     size = min(len(blob), found["g_stats"]["st_size"] or STATS_MIN)
     blob = blob[:size]
-    print("scanning for the display...")
-    device = None
-    for d in await BleakScanner.discover(timeout=6.0):
-        if (d.name or "").strip().lower() == NAME:
-            device = d
-            break
-    if device is None:
-        sys.exit("display 'Zoom75 Tiga' not found over Bluetooth")
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
         for off in range(0, size, 24):
@@ -62,6 +54,7 @@ async def main(blob):
 
 
 if __name__ == "__main__":
+    chosen = take_board_arg()
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    asyncio.run(main(bytes.fromhex(sys.argv[1])))
+    asyncio.run(main(bytes.fromhex(sys.argv[1]), chosen))

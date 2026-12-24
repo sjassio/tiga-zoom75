@@ -27,6 +27,7 @@ The tweak does not permanently replace the original firmware. It's loaded in mem
 | Board key       | Hardware                |
 |-----------------|-------------------------|
 | `zoomtkldyna`   | Zoom TKL Dyna           |
+| `zoomtkldyna2`  | Zoom TKL Dyna, stock firmware with the TIGA's layout |
 | `zoom75tiga`    | Zoom75 TIGA             |
 
 More boards that use the same LCD module can be easily added by extracting a few firmware offsets.  
@@ -63,9 +64,13 @@ Binaries land in `build/<board>/`.
 
 ```sh
 make BOARD=zoomtkldyna upload
-make BOARD=zoomtkldyna upload DEVICE_FILTER="my kbd"          # name filter
+make BOARD=zoomtkldyna upload DEVICE_FILTER="my kbd" UPLOAD_FLAGS=--any-device  # renamed display
 make BOARD=zoomtkldyna upload DEVICE=AA:BB:CC:DD:EE:FF        # skip scan
 ```
+
+The loader refuses a build that is not for the keyboard it finds, or that does
+not fit the display's own firmware (see `tools/TweakLoader/boards.py`).
+`--any-device` skips that check.
 
 Power-cycle the keyboard to revert to stock.
 
@@ -176,7 +181,8 @@ link time. To use one not listed there, declare it locally with
    of the stock firmware is the usual path.
 2. Create `sdk/boards/<your-board>/board.h` mirroring the existing
    layouts.
-3. `make BOARD=<your-board> upload` and you're done. If you'd like
+3. Add the board to `tools/TweakLoader/boards.py`.
+4. `make BOARD=<your-board> upload` and you're done. If you'd like
    your board upstreamed, please contact me or open a PR.
 
 The `make` build-everything target picks up new boards automatically.

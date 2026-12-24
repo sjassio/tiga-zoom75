@@ -31,9 +31,9 @@ MAX_W = 300                # widest a label may be
 SINGLE = ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
           "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
           "£§¨¬°²³´µÄÖÜßàçèéù")
-LABELS = ["ENTER", "ESC", "BKSP", "DEL", "TAB", "SPACE", "CAPS", "PRTSC", "SCRLK", "PAUSE",
+LABELS = ["ENTER", "ESC", "BACK", "DEL", "TAB", "SPACE", "CAPS", "PRTSC", "SCRLK", "PAUSE",
           "INS", "HOME", "PGUP", "END", "PGDN", "RGHT", "LEFT", "DOWN", "UP",
-          "NUM", "MENU", "CTRL", "SHIFT", "ALT", "CMD"] + [f"F{i}" for i in range(1, 13)]
+          "NUM", "MENU", "CTRL", "SHIFT", "OPT", "ALT", "CMD"] + [f"F{i}" for i in range(1, 13)]
 FIRST, LAST = 0x20, 0xFF
 
 

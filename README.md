@@ -27,6 +27,12 @@ with animations and pictures. This replaces it with a screen that is actually
 > Bluetooth. Switch the keyboard off and on and the original screen is back,
 > exactly as it was. You load it again whenever you want it.
 
+It works on two keyboards: the **Zoom75 TIGA** and the **Zoom TKL Dyna**. Each
+has its own build of the same screen; the installer sees which keyboard is on
+and loads the right one. The Dyna comes with at least two versions of its own
+firmware, so it has two builds. These are new and have not been tried on a real
+Dyna yet.
+
 The firmware is built on [meletricks](https://github.com/athdesk/meletricks) by
 athdesk, which does the hard part: running custom code on the display's
 FR8000 chip. This project adds the screens, the settings, the keyboard layouts,
@@ -78,9 +84,10 @@ numbers; on the keyboard they look the same.
   2.4 GHz or USB cable). The time is set from your Mac on every load, and the app keeps it
   right in between.
 - **Typing echo**: every key you press appears full screen for a moment and
-  fades out. Letters show in capitals; symbol keys show both their legends
+  fades out (or just disappears, with Fade Effect off). The same key twice in a
+  row blinks in between. Letters show in capitals; symbol keys show both their legends
   (for example `, <`); special keys show a short label such as `SPACE`,
-  `ENTER`, `BKSP` or `F5`.
+  `ENTER`, `BACK` or `F5`.
 - **Five keyboard layouts**, so the echo matches what is printed on your keys:
   QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE and AZERTY FR, including accented
   characters such as `é è ç à ù ü ö ä ß`. Show it on the clock page only, on
@@ -135,10 +142,15 @@ curl -fsSL https://raw.githubusercontent.com/sjassio/tiga-zoom75/main/install.sh
   changed.
 - Creates a tiny helper app, **Tiga BLE**, in that folder. macOS only lets apps
   use Bluetooth after you allow them, and this helper is what you allow.
-- Loads the screen onto the keyboard. This takes about **2 minutes**. The
+- Looks which keyboard is on (Zoom75 TIGA or Zoom TKL Dyna) and loads its screen.
+  The first time it shows the Bluetooth address and signal of the keyboard it
+  found and asks whether it is yours, so it never loads onto a neighbour's. If
+  both are on, it does both, one after the other. This takes **2 to 4 minutes**, depending
+  on the Bluetooth signal, and shows how far it is. The original screen stays
+  until the load is complete. The
   display restarts once at the start; that is normal.
 
-When it says `Done: the Tiga screen is running.` you are set.
+When it says `Done: the Tiga screen is running` you are set.
 
 ## Using it
 
@@ -193,7 +205,7 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 | **Time** | 24-hour, 12-hour |
 | **Layout** | QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE, AZERTY FR |
 | **Type Screen** | Clock only, All pages, Off (show each key big) |
-| **Fade Effect** | Short, Normal, Long (how long a key stays on screen) |
+| **Fade Effect** | Short, Normal, Long (how long a key stays on screen), Off (it disappears without fading) |
 | **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
 | **Avg WPM** | 1 hour, 24 hours (the window of the average WPM on the stats page) |
 
@@ -208,10 +220,12 @@ also closes by itself after 20 seconds without a key. Changes apply at once.
 
 Press **Fn+Enter** on **Text** or **Background**:
 
-1. **Grid**: move with the arrow keys through 78 colours, twelve hues plus
-   greys from light to dark. The screen shows each one straight away.
+1. **Grid**: move with the arrow keys (without Fn) through 78 colours, twelve
+   hues plus greys from light to dark. Fn+PgUp / Fn+PgDn step down / up and carry
+   on into the next column. The screen shows each one straight away.
    **Fn+Enter** goes on to the bars, **Esc** cancels.
-2. **Bars**: fine-tune if you like. ↑ / ↓ pick **Colour**, **Strength** or
+2. **Bars**: fine-tune if you like. A large clock and a colour block at the top
+   show what you are making, live. ↑ / ↓ pick **Colour**, **Strength** or
    **Light**, ← / → change it (hold to keep going). **Fn+Enter** saves,
    **Esc** goes back to the grid.
 
@@ -226,6 +240,8 @@ Screen** and the installer do one just before loading) is saved in
 `~/Library/Application Support/Tiga/backup.txt`, and put back right after
 every load. A load or an app update therefore keeps your settings and stats;
 switching the keyboard off loses at most what was typed since the last save.
+Each keyboard has its own backup (the Dyna's is `backup-zoomtkldyna.txt`), so
+one never gets the other's settings or stats.
 
 ### Average WPM
 
@@ -269,11 +285,12 @@ What the menu offers:
 
 | Menu item | What it does |
 |---|---|
+| **Keyboard** | Which keyboard the app works with: Zoom75 TIGA or Zoom TKL Dyna. Each keeps its own settings and stats |
 | **Colors...** | Text and background colour with a live preview; any colour, not only the presets |
 | **Time Format** | 24-hour or 12-hour |
 | **Keyboard Layout** | The five layouts |
 | **Show Typed Letters** | Clock page only, all pages, or off |
-| **Fade Effect** | How long a key stays on screen |
+| **Fade Effect** | How long a key stays on screen, or off to let it disappear without fading |
 | **Sync Time Now** | Set the keyboard's clock to the Mac's time (also done every 6 hours) |
 | **Reload Screen** | Load the screen onto the keyboard (after switching it on) |
 | **Reload Automatically on Connect** | Load it by itself whenever the keyboard shows up |
@@ -294,6 +311,23 @@ To get this one back:
   that path. You can drag the file to your Dock for next time.)
 
 ## Troubleshooting
+
+**"Your Mac could not find the screen" or "No devices match name filter".** The
+screen is a Bluetooth device of its own ("Zoom75 Tiga" or "ZOOM TKL DYNA"),
+separate from the keyboard, so typing can work fine while the screen is not
+found. If you have a Zoom TKL Dyna, get the latest version and run the installer
+again: older versions only looked for the Zoom75 TIGA. Otherwise something else
+is probably connected to the screen, which seems to hide it:
+
+1. Quit or disconnect everything that may use the screen: the **Tiga Display**
+   app, a web tool in Chrome, or an app on your phone.
+2. Switch the keyboard off and on, and run **Load Tiga Screen** again right away.
+
+**"Refused, nothing was written".** The firmware is not the build for this
+keyboard, or the keyboard's own firmware is a version that no build fits yet. `bash
+install.sh --check` reads (and only reads) from the keyboard and reports which
+build fits. The two keyboards need different builds, and the wrong one would
+freeze the screen, so the loader checks before it writes anything.
 
 **The screen froze or shows nothing.** Switch the keyboard off and on. You get
 the original screen back; load this one again.
@@ -316,7 +350,15 @@ Fn+Del once (see the note under [Keys at a glance](#keys-at-a-glance)).
 the app.
 
 **Logs.** The last tool run is logged in
-`~/Library/Logs/TigaDisplay/ble-runner.log`.
+`~/Library/Logs/TigaDisplay/ble-runner.log`. Every run, with the name and address
+of the keyboard it connected to, is kept in `history.log` in the same folder.
+
+**It found the wrong keyboard.** Answer **n** when it asks. If you said yes before,
+choose again with:
+
+```bash
+"$HOME/Library/Application Support/Tiga/Load Tiga Screen.command" --choose
+```
 
 ## Uninstall
 
@@ -336,7 +378,7 @@ itself needs nothing: switch it off and on.
 firmware/   the screen firmware (C, based on meletricks)
 tools/      Python tools: live settings, stats backup, glyph generators
 app/        the Tiga Display menu bar app (Swift)
-prebuilt/   the firmware the installer loads
+prebuilt/   the firmware the installer loads (meletricks.elf is the Zoom75 TIGA's)
 install.sh  the installer
 ```
 
@@ -345,8 +387,10 @@ from [developer.arm.com](https://developer.arm.com/downloads/-/arm-gnu-toolchain
 
 ```bash
 cd firmware
-make BOARD=zoom75tiga
+make
 arm-none-eabi-objcopy --strip-debug build/zoom75tiga/meletricks.elf ../prebuilt/meletricks.elf
+arm-none-eabi-objcopy --strip-debug build/zoomtkldyna/meletricks.elf ../prebuilt/meletricks-zoomtkldyna.elf
+arm-none-eabi-objcopy --strip-debug build/zoomtkldyna2/meletricks.elf ../prebuilt/meletricks-zoomtkldyna2.elf
 ```
 
 The custom screen is `firmware/app/screens/screen_neon.c`. The big typing
@@ -370,10 +414,12 @@ open -W -n "$T/Tiga BLE.app" --args "$T/tools/get_vars.py"
 cat ~/Library/Logs/TigaDisplay/ble-runner.log
 ```
 
+With both keyboards on, add `--board zoom75tiga` or `--board zoomtkldyna`.
+
 The tools write variables of the running firmware over the display's Bluetooth
 memory service, looking up their addresses in
-`firmware/meletricks.loaded.elf`, the copy of the build that is actually
-running.
+`firmware/meletricks.loaded.elf` (`meletricks-zoomtkldyna.loaded.elf` for the
+Dyna), the copy of the build that is actually running.
 
 **Privacy.** The display only ever needs the key you just pressed. The raw
 packet log of the meletricks SDK, which would record every key press, is

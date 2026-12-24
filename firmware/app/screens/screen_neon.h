@@ -38,6 +38,7 @@ void neon_settings_press(void);       /* Fn+Enter: change the row, or drive the 
 
 /* Colour picker, open on top of the settings list. */
 int  neon_picking(void);
+void neon_pick_step(int dir);
 void neon_pick_move(int dx, int dy);
 void neon_pick_back(void);            /* Esc: bars -> grid -> list */
 

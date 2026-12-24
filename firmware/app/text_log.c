@@ -182,7 +182,7 @@ const char *text_log_label(u8 code)
     switch (code) {
     case 0x28: return "ENTER";
     case 0x29: return "ESC";
-    case 0x2A: return "BKSP";   /* Backspace */
+    case 0x2A: return "BACK";   /* Backspace */
     case 0x2B: return "TAB";
     case 0x2C: return "SPACE";    /* Space */
     case 0x39: return "CAPS";
@@ -204,7 +204,8 @@ const char *text_log_label(u8 code)
     case 0x65: return "MENU";
     case 0xE0: case 0xE4: return "CTRL";
     case 0xE1: case 0xE5: return "SHIFT";
-    case 0xE2: case 0xE6: return "ALT";
+    case 0xE2: return "OPT";      /* Left Alt (Option on a Mac) */
+    case 0xE6: return "ALT";      /* Right Alt */
     case 0xE3: case 0xE7: return "CMD";
     default:   return (const char *)0;
     }

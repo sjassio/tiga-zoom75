@@ -11,15 +11,14 @@ import os
 import struct
 import sys
 
-from bleak import BleakClient, BleakScanner
+from bleak import BleakClient
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiga_paths import LOADED_ELF  # noqa: E402
+from display import find_display, take_board_arg  # noqa: E402
+from tiga_paths import loaded_elf  # noqa: E402
 
-NAME = "zoom75 tiga"
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
-ELF = LOADED_ELF   # the build that is running (see tiga_paths.py)
 
 
 def pack_rtc(dt):   # same packing as tweakloader's _pack_rtc
@@ -32,20 +31,13 @@ def write_cmd(addr, data):
     return b"\x07" + struct.pack("H", n + 6) + struct.pack("I", addr) + struct.pack("H", n) + data
 
 
-async def main():
-    with open(ELF, "rb") as f:
+async def main(board):
+    device, board = await find_display(board)
+    with open(loaded_elf(board), "rb") as f:
         syms = {s.name: s["st_value"] for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
                 if s.name == "g_rtc_set_req"}
     if "g_rtc_set_req" not in syms:
         sys.exit("this build cannot set the time without a reload")
-    print("scanning for the display...")
-    device = None
-    for d in await BleakScanner.discover(timeout=6.0):
-        if (d.name or "").strip().lower() == NAME:
-            device = d
-            break
-    if device is None:
-        sys.exit("display 'Zoom75 Tiga' not found over Bluetooth")
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
         now = datetime.datetime.now()
@@ -54,4 +46,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(take_board_arg()))

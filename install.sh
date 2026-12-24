@@ -2,7 +2,7 @@
 # Tiga Zoom75 screen installer for macOS.
 #
 # Sets up everything needed to load the custom screen onto the display of a
-# Meletrix Zoom75 TIGA, then loads it. No Homebrew, no Xcode: it uses "uv"
+# Meletrix Zoom75 TIGA or Zoom TKL Dyna, then loads it. No Homebrew, no Xcode: it uses "uv"
 # (a single small program from astral.sh) to fetch Python and the Bluetooth
 # libraries into one folder:
 #
@@ -11,6 +11,8 @@
 # Usage:
 #   bash install.sh            install (or update) and load the screen
 #   bash install.sh --no-load  install only
+#   bash install.sh --check    install, then only read from the keyboard to see which
+#                              firmware fits it (nothing is loaded)
 #   bash install.sh --uninstall  remove that folder again
 #
 # The screen runs from the display's RAM only. Nothing is written to the
@@ -39,9 +41,11 @@ fi
 
 # ---- 1. The project files ---------------------------------------------------
 # Run from a downloaded copy of the repository, or fetch one.
+FETCHED=""
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 if [ ! -f "$SRC/prebuilt/meletricks.elf" ]; then
 	say "Downloading the project files..."
+	FETCHED=1
 	TMP="$(mktemp -d)"
 	trap 'rm -rf "$TMP"' EXIT
 	curl -fsSL "https://github.com/$REPO/archive/refs/heads/main.tar.gz" | tar -xz -C "$TMP"
@@ -69,8 +73,11 @@ mkdir -p "$TIGA_HOME/tools" "$TIGA_HOME/firmware" "$(dirname "$LOG")"
 cp "$SRC"/tools/*.py "$TIGA_HOME/tools/"
 rm -f "$TIGA_HOME/tools/set_text.py" "$TIGA_HOME/tools/set_reminder.py"   # tools of older versions
 cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py \
-   "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$TIGA_HOME/tools/"
-cp "$SRC/prebuilt/meletricks.elf" "$TIGA_HOME/firmware/meletricks.elf"
+   "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$SRC"/firmware/tools/TweakLoader/boards.py "$TIGA_HOME/tools/"
+# meletricks.elf is for the Zoom75 TIGA. The Dyna comes with two versions of its own
+# firmware, so it has two builds; the loader picks the one that fits.
+cp "$SRC/prebuilt/meletricks.elf" "$SRC/prebuilt/meletricks-zoomtkldyna.elf" \
+   "$SRC/prebuilt/meletricks-zoomtkldyna2.elf" "$TIGA_HOME/firmware/"
 
 # ---- 5. Bluetooth helper ----------------------------------------------------
 # macOS only lets an app with a Bluetooth usage description use Bluetooth, and
@@ -98,7 +105,7 @@ cat >"$BLE/Contents/Info.plist" <<'PLIST'
 	<key>CFBundleVersion</key><string>1</string>
 	<key>LSUIElement</key><true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Tiga BLE loads and updates the screen of your Zoom75 TIGA keyboard over Bluetooth.</string>
+	<string>Tiga BLE loads and updates the screen of your Zoom keyboard over Bluetooth.</string>
 </dict>
 </plist>
 PLIST
@@ -109,38 +116,179 @@ LOADER="$TIGA_HOME/Load Tiga Screen.command"
 cat >"$LOADER" <<'LOAD'
 #!/bin/bash
 # Loads the Tiga screen onto the keyboard. Double-click after switching the keyboard on.
+# Works out which keyboard is on and gives it its own firmware. With two on, it does both.
+# Asks once whether a keyboard it finds is yours; "--choose" forgets that answer.
 TIGA_HOME="$(cd "$(dirname "$0")" && pwd)"
 LOG="$HOME/Library/Logs/TigaDisplay/ble-runner.log"
-FW="$TIGA_HOME/firmware/meletricks.elf"
+HISTORY="$HOME/Library/Logs/TigaDisplay/history.log"   # every run; $LOG has only the last
 BLE="$TIGA_HOME/Tiga BLE.app"
-echo "Loading the Tiga screen (about 2 minutes). Keep the keyboard on and near this Mac."
-# Save the settings and typing stats of the screen that is running now (if it
-# is ours) to backup.txt; they are put back after the load.
-if [ -f "$TIGA_HOME/firmware/meletricks.loaded.elf" ]; then
-	open -W -n "$BLE" --args "$TIGA_HOME/tools/get_vars.py"
-	grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
+if [ -f "$HISTORY" ] && [ "$(wc -c < "$HISTORY")" -gt 2000000 ]; then
+	tail -c 1000000 "$HISTORY" > "$HISTORY.new" && mv "$HISTORY.new" "$HISTORY"
 fi
-for attempt in 1 2 3; do
+
+# Run one of the Python tools with Bluetooth permission; its output lands in $LOG.
+tool() {
 	: > "$LOG"
-	open -W -n "$BLE" --args "$TIGA_HOME/tools/tweakloader.py" upload "$FW" --name "zoom75 tiga" --verify
-	if grep -q "is LIVE" "$LOG"; then
-		cp "$FW" "$TIGA_HOME/firmware/meletricks.loaded.elf"
-		if [ -f "$TIGA_HOME/backup.txt" ]; then
-			sleep 3
-			open -W -n "$BLE" --args "$TIGA_HOME/tools/restore.py"
-			grep -q "^restored" "$LOG" && echo "Put your settings and stats back." \
-				|| echo "Could not put the settings and stats back: $(tail -1 "$LOG")"
+	open -W -n "$BLE" --args "$TIGA_HOME/tools/$1" "${@:2}"
+	{ echo "=== $(date '+%Y-%m-%d %H:%M:%S') $*"; cat "$LOG"; } >> "$HISTORY"
+}
+
+# Set $suffix, $title and $builds for a board key.
+# The Zoom75 TIGA has the plain file names (see tools/tiga_paths.py).
+describe() {
+	case "$1" in
+		zoom75tiga)  suffix="";        title="Zoom75 TIGA";   builds=(meletricks.elf) ;;
+		zoomtkldyna) suffix="-$1"; title="Zoom TKL Dyna"
+		             builds=(meletricks-zoomtkldyna2.elf meletricks-zoomtkldyna.elf) ;;
+	esac
+}
+
+# Show how far the upload is while the tool runs: it takes minutes, and the
+# keyboard keeps its original screen until the end. Stops when killed.
+progress() {
+	local now last=""
+	while :; do
+		now="$(sed -n '/Uploading .text/,/Uploading .fr/s/^ *\([0-9]*%\)\.\.\..*/\1/p' "$LOG" | tail -1)"
+		if [ -n "$now" ] && [ "$now" != "$last" ]; then
+			echo "  $now"
+			last="$now"
 		fi
-		echo "Done: the Tiga screen is running."
-		exit 0
+		sleep 1
+	done
+}
+
+# load_board KEY ADDRESS: load the screen onto that keyboard.
+load_board() {
+	local board="$1" address="$2" attempt suffix title builds watcher
+	describe "$board"
+	builds=("${builds[@]/#/$TIGA_HOME/firmware/}")
+	local loaded="$TIGA_HOME/firmware/meletricks$suffix.loaded.elf"
+	echo "Loading the Tiga screen onto your $title (2 to 4 minutes). Keep it on and near this Mac."
+	echo "The original screen stays until the load is complete."
+	# Save the settings and typing stats of the screen that is running now (if it
+	# is ours) to this keyboard's backup file; they are put back after the load.
+	if [ -f "$loaded" ]; then
+		tool get_vars.py --board "$board"
+		grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
 	fi
-	echo "Attempt $attempt did not finish: $(tail -1 "$LOG")"
-	sleep 4
+	for attempt in 1 2 3; do
+		: > "$LOG"
+		progress &
+		watcher=$!
+		tool tweakloader.py upload "${builds[@]}" --device "$address" \
+			--verify --loaded-copy "$loaded"
+		kill "$watcher" 2>/dev/null
+		wait "$watcher" 2>/dev/null
+		if grep -q "is LIVE" "$LOG"; then
+			if [ -f "$TIGA_HOME/backup$suffix.txt" ]; then
+				sleep 3
+				tool restore.py --board "$board"
+				grep -q "^restored" "$LOG" && echo "Put your settings and stats back." \
+					|| echo "Could not put the settings and stats back: $(tail -1 "$LOG")"
+			fi
+			echo "Done: the Tiga screen is running on your $title."
+			return 0
+		fi
+		if grep -q "Refused, nothing was written" "$LOG"; then
+			grep "Refused, nothing was written" "$LOG"
+			return 1
+		fi
+		echo "Attempt $attempt did not finish: $(tail -1 "$LOG")"
+		sleep 4
+	done
+	echo "Could not load the screen onto your $title. If the keyboard screen froze, switch the"
+	echo "keyboard off and on and try again."
+	return 1
+}
+
+trap 'kill $(jobs -p) 2>/dev/null' EXIT
+
+# confirm TITLE ADDRESS SIGNAL: is this the user's own keyboard?
+confirm() {
+	echo
+	echo "Found a $1:"
+	echo "    Bluetooth address  $2"
+	echo "    signal             $3 dBm (closer to 0 is nearer)"
+	[ "$3" -ge -70 ] || echo "    That signal is weak for a keyboard next to this Mac: it may be someone else's."
+	echo "Not sure? Answer n, switch your keyboard off and run this again. If the same address"
+	echo "still shows up, it is not yours."
+	local answer=""
+	# Not stdin: that is the script itself with "curl ... | bash".
+	printf 'Is this your keyboard? [y/N] '
+	{ read -r answer < /dev/tty; } 2>/dev/null || true
+	case "$answer" in y|Y|yes|Yes|YES) return 0 ;; *) return 1 ;; esac
+}
+
+mode="${1:-}"   # --choose or --check
+[ "$mode" != "--choose" ] || rm -f "$TIGA_HOME"/device.txt "$TIGA_HOME"/device-*.txt
+
+echo "Looking for your keyboard..."
+found=""
+for attempt in 1 2 3; do
+	tool find_keyboards.py
+	found="$(sed -n 's/^keyboard //p' "$LOG")"
+	[ -z "$found" ] || break
+	sleep 2
 done
-echo "Could not load the screen. Is Bluetooth on, and did you allow \"Tiga BLE\" to use it"
-echo "(System Settings > Privacy & Security > Bluetooth)? If the keyboard screen froze,"
-echo "switch the keyboard off and on and try again."
-exit 1
+if [ -z "$found" ]; then
+	if ! grep -q "no supported keyboard found" "$LOG"; then
+		echo "Could not search over Bluetooth: $(tail -1 "$LOG")"
+		echo "Is Bluetooth on, and did you allow \"Tiga BLE\" to use it"
+		echo "(System Settings > Privacy & Security > Bluetooth)?"
+		exit 1
+	fi
+	echo "Your Mac could not find the screen of a Zoom75 TIGA or Zoom TKL Dyna. The screen is a"
+	echo "Bluetooth device of its own, and it is probably hidden because something else is"
+	echo "connected to it."
+	echo "  1. Quit or disconnect everything that may use the screen: the Tiga Display app, a web"
+	echo "     tool in Chrome, an app on your phone."
+	echo "  2. Switch the keyboard off and on."
+	echo "  3. Double-click \"Load Tiga Screen\" again right away. It is in this folder:"
+	echo "     $TIGA_HOME"
+	exit 1
+fi
+# Decide first, then load. A keyboard confirmed before is not asked about again;
+# one with the same name but another address is.
+todo=""
+for board in $(echo "$found" | cut -d' ' -f1 | sort -u); do
+	describe "$board"
+	chosen="$TIGA_HOME/device$suffix.txt"
+	own="$(cat "$chosen" 2>/dev/null || true)"
+	if [ -n "$own" ] && echo "$found" | grep -q "^$board $own "; then
+		todo="$todo $board/$own"
+		continue
+	fi
+	while read -r _ address signal <&3; do
+		if confirm "$title" "$address" "$signal"; then
+			echo "$address" > "$chosen"
+			todo="$todo $board/$address"
+			break
+		fi
+	done 3<<< "$(echo "$found" | grep "^$board ")"
+done
+if [ -z "$todo" ]; then
+	echo
+	echo "Nothing was loaded."
+	exit 1
+fi
+if [ "$mode" = "--check" ]; then
+	for item in $todo; do
+		describe "${item%%/*}"
+		report="$TIGA_HOME/check-${item%%/*}.txt"
+		echo "Reading from your $title. Nothing is loaded or changed. This takes a minute or two."
+		tool check_layout.py --device "${item#*/}"
+		cp "$LOG" "$report"
+		sed -n 's/^result /  /p' "$LOG"
+		grep -q "^complete" "$LOG" || echo "The check did not finish: $(tail -1 "$LOG")"
+		echo "Full report: $report"
+	done
+	exit 0
+fi
+status=0
+for item in $todo; do
+	load_board "${item%%/*}" "${item#*/}" || status=1
+done
+exit $status
 LOAD
 chmod +x "$LOADER"
 
@@ -149,6 +297,13 @@ say "Installed in $TIGA_HOME"
 # ---- 7. Load it --------------------------------------------------------------
 if [ "${1:-}" = "--no-load" ]; then
 	echo "Load the screen later by double-clicking \"Load Tiga Screen\" in that folder."
+	exit 0
+fi
+if [ "${1:-}" = "--check" ]; then
+	rm -f "$TIGA_HOME"/check-*.txt
+	"$LOADER" --check
+	# Next to the project files too, when run from a copy of the repository.
+	[ -n "$FETCHED" ] || cp "$TIGA_HOME"/check-*.txt "$SRC/" 2>/dev/null || true
 	exit 0
 fi
 say "Now loading the screen onto the keyboard."

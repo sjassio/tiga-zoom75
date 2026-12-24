@@ -181,6 +181,8 @@ final class ColorsWindowController: NSObject, NSWindowDelegate {
 
     @objc private func cancel() { window.close() }
 
+    func close() { window.close() }
+
     func windowWillClose(_ notification: Notification) {
         fgWell.deactivate()
         bgWell.deactivate()

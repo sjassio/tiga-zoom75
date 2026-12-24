@@ -148,6 +148,14 @@ void color_pick_move(int dx, int dy)
     s_value = hsv(s_h, s_s, s_v);
 }
 
+/* Fn+PgUp / Fn+PgDn: up and down only, so in the grid they carry on into the
+ * next column and reach every colour without the arrow keys. */
+void color_pick_step(int dir)
+{
+    int turn = !s_bars && s_row == (dir > 0 ? ROWS - 1 : 0);
+    color_pick_move(turn ? dir : 0, dir);
+}
+
 static int readable(void)
 {
     int d = luma(s_value) - luma(s_other);
@@ -192,20 +200,32 @@ static void draw_bars(GfxFb *fb, int x0, int y0, GfxColor ui, GfxColor bg)
     const GfxFont *f = &font_montserrat_14;
     const int seg = 72, bw = seg * 3, bx = x0 + 92;
     for (int r = 0; r < 3; r++) {
-        int y = y0 + 42 + r * 34, sel = r == s_bar;
-        if (sel) GfxFillRect(fb, x0 + 6, y - 1, 80, 22, ui);
-        GfxDrawText(fb, f, x0 + 12, y + 10 - f->line_height / 2, NAME[r], sel ? bg : ui);
+        int y = y0 + 72 + r * 25, sel = r == s_bar;
+        if (sel) GfxFillRect(fb, x0 + 6, y - 2, 80, 20, ui);
+        GfxDrawText(fb, f, x0 + 12, y + 8 - f->line_height / 2, NAME[r], sel ? bg : ui);
         for (int i = 0; i < seg; i++) {
             int pct = i * 100 / (seg - 1);
             GfxColor c = r == 0 ? hsv(i * 360 / seg, 100, 100)
                        : r == 1 ? hsv(s_h, pct, s_v) : hsv(s_h, s_s, pct);
-            GfxFillRect(fb, bx + i * 3, y, 3, 20, c);
+            GfxFillRect(fb, bx + i * 3, y, 3, 16, c);
         }
         int k = r == 0 ? s_h * bw / 360 : (r == 1 ? s_s : s_v) * bw / 100;
         if (k > bw - 4) k = bw - 4;
-        GfxFillRect(fb, bx + k - 4, y - 4, 10, 28, GFX_BLACK);
-        GfxFillRect(fb, bx + k - 3, y - 3, 8, 26, GFX_WHITE);
+        GfxFillRect(fb, bx + k - 4, y - 3, 10, 22, GFX_BLACK);
+        GfxFillRect(fb, bx + k - 3, y - 2, 8, 20, GFX_WHITE);
     }
+}
+
+/* Above the bars: the colour itself, and the clock as it will look with it. */
+static void draw_preview(GfxFb *fb, int x0, int y0, int W, const char *sample,
+                         GfxColor fg, GfxColor ui)
+{
+    const GfxFont *sf = &font_montserrat_14, *bf = &font_montserrat_64_bold;
+    GfxDrawText(fb, sf, x0 + 12, y0 + 8, s_background ? "Background" : "Text", ui);
+    GfxFillRect(fb, x0 + 11, y0 + 29, 76, 30, ui);
+    GfxFillRect(fb, x0 + 12, y0 + 30, 74, 28, s_value);
+    GfxDrawText(fb, bf, x0 + W - 10 - GfxTextWidth(bf, sample),
+                y0 + 60 - bf->baseline, sample, fg);
 }
 
 /* sample is drawn in the colours being chosen; the page's own words switch to
@@ -220,13 +240,17 @@ void color_pick_draw(GfxFb *fb, int x0, int y0, int W, int H, const char *sample
     if (!ok) ui = luma(bg) > 127 ? GFX_BLACK : GFX_WHITE;
 
     GfxFillRect(fb, x0, y0, W, H, bg);
-    GfxDrawText(fb, mf, x0 + 12, y0 + 6, s_background ? "Background" : "Text", ui);
-    GfxDrawText(fb, mf, x0 + W - 12 - GfxTextWidth(mf, sample), y0 + 6, sample, fg);
-    if (s_bars) draw_bars(fb, x0, y0, ui, bg);
-    else        draw_grid(fb, x0, y0, W);
+    if (s_bars) {
+        draw_preview(fb, x0, y0, W, sample, fg, ui);
+        draw_bars(fb, x0, y0, ui, bg);
+    } else {
+        GfxDrawText(fb, mf, x0 + 12, y0 + 6, s_background ? "Background" : "Text", ui);
+        GfxDrawText(fb, mf, x0 + W - 12 - GfxTextWidth(mf, sample), y0 + 6, sample, fg);
+        draw_grid(fb, x0, y0, W);
+    }
 
-    const char *hint = !s_bars ? "Fn+Enter  fine-tune      Esc  cancel"
-                     : ok      ? "Fn+Enter  save      Esc  back"
+    const char *hint = !s_bars ? "Arrows move    Fn+Enter next    Esc back"
+                     : ok      ? "Arrows change   Fn+Enter save   Esc back"
                                : "Too close to read      Esc  back";
     GfxDrawText(fb, sf, x0 + (W - GfxTextWidth(sf, hint)) / 2,
                 y0 + H - sf->line_height - 6, hint, ui);

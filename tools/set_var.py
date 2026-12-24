@@ -11,23 +11,22 @@ import os
 import struct
 import sys
 
-from bleak import BleakClient, BleakScanner
+from bleak import BleakClient
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiga_paths import LOADED_ELF  # noqa: E402
+from display import find_display, take_board_arg  # noqa: E402
+from tiga_paths import loaded_elf  # noqa: E402
 
-NAME = "zoom75 tiga"
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
-ELF = LOADED_ELF   # the build that is running (see tiga_paths.py)
 FMT = {"u8": "B", "u16": "H"}
 # Only these may be written: plain settings, nothing that could crash the screen.
 ALLOWED = {"g_kbd_layout", "g_type_hold_ms", "g_type_fade_ms", "g_clock_fg", "g_clock_bg",
            "g_clock_12h", "g_sleep_idx", "g_focus_min", "g_type_echo", "g_wpm_avg_hours"}
 
 
-def symbols():
-    with open(ELF, "rb") as f:
+def symbols(board):
+    with open(loaded_elf(board), "rb") as f:
         return {s.name: s["st_value"]
                 for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()}
 
@@ -37,8 +36,9 @@ def write_cmd(addr, data):
     return b"\x07" + struct.pack("H", n + 6) + struct.pack("I", addr) + struct.pack("H", n) + data
 
 
-async def main(args):
-    syms = symbols()
+async def main(args, board):
+    device, board = await find_display(board)
+    syms = symbols(board)
     writes = []
     for a in args:
         name, rest = a.split("=", 1)
@@ -48,14 +48,6 @@ async def main(args):
         writes.append((syms[name], struct.pack(FMT[typ], int(value, 0))))
     writes.append((syms["s_last_drawn"], b"\x00" * 4))   # force a redraw
 
-    print("scanning for the display...")
-    device = None
-    for d in await BleakScanner.discover(timeout=6.0):
-        if (d.name or "").strip().lower() == NAME:
-            device = d
-            break
-    if device is None:
-        sys.exit("display 'Zoom75 Tiga' not found over Bluetooth")
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
         for addr, data in writes:
@@ -64,6 +56,7 @@ async def main(args):
 
 
 if __name__ == "__main__":
+    chosen = take_board_arg()
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    asyncio.run(main(sys.argv[1:]))
+    asyncio.run(main(sys.argv[1:], chosen))

@@ -20,12 +20,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var clock12h: Int { defaults.integer(forKey: "clock12h") }      // 0 = 24-hour, 1 = 12-hour
     // Settings live in the keyboard's RAM and are lost when it powers off, so
     // the app remembers them and re-applies them after every load.
-    private let defaults = UserDefaults.standard
+    // Each keyboard has its own set, so one never gets the other's settings or
+    // stats; the Zoom75 TIGA's is the app's standard one.
+    private var defaults = UserDefaults.standard
+    private var boardMenu: NSMenu!
     private var layout: Int { defaults.integer(forKey: "kbdLayout") }   // 0 QWERTY US, 1 QWERTY UK, 2 QWERTZ DE, 3 AZERTY BE, 4 AZERTY FR
     private var duration: Int { defaults.object(forKey: "typeDuration") as? Int ?? 1 }
     private var sleepIdx: Int { defaults.object(forKey: "sleepIdx") as? Int ?? 3 }   // 0 off, 1/2/5/10 min
     private static let durations: [(String, Int, Int)] = [     // name, hold ms, fade ms
-        ("Short", 150, 250), ("Normal", 350, 450), ("Long", 600, 700),
+        ("Short", 150, 250), ("Normal", 350, 450), ("Long", 600, 700), ("Off", 400, 0),
     ]
     private static let focusLengths = [5, 10, 15, 20, 25, 30, 45, 60, 90]   // chosen on the keyboard's focus page
     private var focusMin: Int { defaults.object(forKey: "focusMin") as? Int ?? 25 }
@@ -74,14 +77,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if old == 1 || old == 2 { defaults.set(old + 2, forKey: "kbdLayout") }
             defaults.set(true, forKey: "layoutListV2")
         }
-        if let v = defaults.object(forKey: "clockFg") as? Int { lastFgRGB = UInt16(truncatingIfNeeded: v) }
-        if let v = defaults.object(forKey: "clockBg") as? Int { lastBgRGB = UInt16(truncatingIfNeeded: v) }
+        if let key = UserDefaults.standard.string(forKey: "board"),
+           let board = Mele.boards.first(where: { $0.key == key }) {
+            Mele.board = board
+            defaults = Self.defaults(for: board)
+        }
+        loadSavedColors()
 
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
         statusLine.isEnabled = false
         menu.addItem(statusLine)
+
+        // Which keyboard everything below applies to.
+        menu.addItem(.separator())
+        boardMenu = choiceSubmenu(Mele.boards.map { $0.title }, #selector(pickBoard(_:)))
+        let boardItem = item("Keyboard", nil, symbol: "keyboard.badge.ellipsis")
+        boardItem.submenu = boardMenu
+        menu.addItem(boardItem)
 
         // Clock colours: one window with a live preview; sent on Save.
         menu.addItem(.separator())
@@ -140,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         statusLine.title = lastResult
+        for it in boardMenu.items { it.state = Mele.boards[it.tag] == Mele.board ? .on : .off }
         for it in layoutMenu.items { it.state = it.tag == layout ? .on : .off }
         for it in durationMenu.items { it.state = it.tag == duration ? .on : .off }
         for it in typeEchoMenu.items { it.state = Self.typeEchoChoices[it.tag].1 == typeEcho ? .on : .off }
@@ -156,6 +171,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             sub.addItem(it)
         }
         return sub
+    }
+
+    // MARK: Keyboard
+
+    private static func defaults(for board: Mele.Board) -> UserDefaults {
+        board == Mele.boards[0] ? .standard : UserDefaults(suiteName: "local.tiga-display.\(board.key)") ?? .standard
+    }
+
+    private func loadSavedColors() {
+        lastFgRGB = UInt16(truncatingIfNeeded: defaults.object(forKey: "clockFg") as? Int ?? 0xFFFF)
+        lastBgRGB = UInt16(truncatingIfNeeded: defaults.object(forKey: "clockBg") as? Int ?? 0x0842)
+    }
+
+    @objc private func pickBoard(_ sender: NSMenuItem) { switchBoard(to: Mele.boards[sender.tag]) }
+
+    /// Work with another keyboard from now on. Only while idle: a running tool
+    /// reports back about the keyboard it was started for.
+    private func switchBoard(to board: Mele.Board) {
+        guard board != Mele.board else { return }
+        guard !meleBusy else { lastResult = "Busy — try again in a moment"; return }
+        colorsWindow?.close()
+        pendingVars = [:]
+        pendingFgRGB = nil
+        pendingBgRGB = nil
+        restoreStats = false
+        lastTimeSync = .distantPast
+        Mele.board = board
+        defaults = Self.defaults(for: board)
+        UserDefaults.standard.set(board.key, forKey: "board")
+        loadSavedColors()
+        lastResult = "Keyboard: \(board.title)"
     }
 
     // MARK: Typing settings
@@ -370,9 +416,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleAutoLoad(_ sender: NSMenuItem) {
         if presenceWatcher == nil {
             let w = PresenceWatcher()
-            w.onFreshAppearance = { [weak self] in
+            w.onFreshAppearance = { [weak self] board in
                 guard let self, !self.meleBusy else { return }
-                log("keyboard appeared — reloading screen")
+                log("\(board.title) appeared — reloading screen")
+                self.switchBoard(to: board)
                 self.loadOwnScreen()
             }
             presenceWatcher = w

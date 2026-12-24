@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 firmware/build/
 app/build/
+check-*.txt

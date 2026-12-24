@@ -22,6 +22,7 @@ import asyncio
 import datetime
 import os
 import queue
+import shutil
 import struct
 import sys
 import threading
@@ -33,6 +34,7 @@ from bleak import BleakClient, BleakScanner
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from boards import BY_KEY, LAYOUTS, board_for_name, build_of, is_push
 from thumb_asm import asm as _thumb_asm  # replaces Keystone (no Apple Silicon wheel)
 try:
     import reloc as _reloc
@@ -213,6 +215,17 @@ def _collect_relocs(elf, target_idx: int):
         for rel in s.iter_relocations():
             info = rel["r_info"]
             yield rel["r_offset"] - base, info & 0xFF, info >> 8
+
+def _elf_build(path: str) -> str | None:
+    with open(path, "rb") as f:
+        return build_of(_read_symtab(ELFFile(f))[1])
+
+async def _layout_fits(client: BleakClient, build: str) -> bool:
+    """Does the display's own firmware have the functions this build calls?"""
+    for addr in LAYOUTS[build].functions.values():
+        if not is_push(await _ble_read(client, addr, READ_MIN)):
+            return False
+    return True
 
 def _elf_has_relocs(path: str) -> bool:
     try:
@@ -495,7 +508,7 @@ async def _upload_bytes(
         await _ble_write(client, addr + i, chunk)
         if log:
             pct = int((i + len(chunk)) * 100 / total)
-            bucket = pct // 25
+            bucket = pct // 10
             if bucket != last_bucket:
                 last_bucket = bucket
                 log(f"    {pct}%...")
@@ -518,17 +531,37 @@ async def scan_devices() -> list[tuple[str, str, int]]:
 
 async def load_elf_to_device(
     device_address: str,
-    elf_path: str,
+    elf_paths: str | list[str],
     log: Callable[[str], None],
     tick_addr: int | None = None,
     verify: bool = False,
+    loaded_copy: str | None = None,
+    device_name: str | None = None,
+    any_device: bool = False,
     _restarted: bool = False,
 ) -> bool:
     """Full sequence: connect → upload ELF → zero BSS → install tick hook.
 
+    Given several ELFs, loads the one whose build fits the display's own
+    firmware. Refuses, before writing anything, when none is for the keyboard
+    called `device_name` or none fits (see boards.py), unless `any_device` is
+    set. After a verified load, `loaded_copy` gets a copy of the ELF used.
+
     If `tick_addr` is None, the patch site is discovered from the ELF's
     `fw_tick_hook` symbol (defined per-board via FW_TICK_HOOK in board.h).
     """
+    elf_path, *_ = candidates = [elf_paths] if isinstance(elf_paths, str) else list(elf_paths)
+    if not any_device:
+        board = board_for_name(device_name)
+        try:
+            candidates = [p for p in candidates if board and _elf_build(p) in board.builds]
+        except Exception as e:
+            log(f"Refused, nothing was written: cannot read the firmware: {e}.")
+            return False
+        if not candidates:
+            log("Refused, nothing was written: this firmware is not a build for "
+                f"{'a ' + board.title if board else repr(device_name)}.")
+            return False
     log(f"Connecting to {device_address}...")
     client = BleakClient(device_address)
     try:
@@ -547,6 +580,15 @@ async def load_elf_to_device(
             await asyncio.wait_for(client.connect(), timeout=20)
         await asyncio.sleep(0.5)
         log("Connected.")
+
+        if not any_device:
+            for elf_path in candidates:
+                if await _layout_fits(client, _elf_build(elf_path)):
+                    break
+            else:
+                log("Refused, nothing was written: the keyboard's own firmware is a version "
+                    "that no build fits yet.")
+                return False
 
         log(f"  Parsing {os.path.basename(elf_path)}...")
         if _elf_has_relocs(elf_path) and _reloc is not None:
@@ -582,7 +624,12 @@ async def load_elf_to_device(
 
         patch = _make_patch(tick_addr, _TRAMPOLINE_ADDR)
         site_bytes = await _ble_read(client, tick_addr, max(len(patch) + 12, 16))
+        log(f"  Hook site holds {bytes(site_bytes).hex()}")
         already_patched = site_bytes[: len(patch)] == patch
+
+        # Patching anything but the start of the tick handler crashes the display.
+        if not any_device and not already_patched and not is_push(bytes(site_bytes)):
+            raise RuntimeError("Refused, nothing was written: no tick handler at the hook address.")
 
         if already_patched:
             tramp_bytes = await _ble_read(client, _TRAMPOLINE_ADDR, 256)
@@ -617,8 +664,9 @@ async def load_elf_to_device(
                     pass
                 await asyncio.sleep(4.0)
                 return await load_elf_to_device(
-                    device_address, elf_path, log, tick_addr=tick_addr,
-                    verify=verify, _restarted=True,
+                    device_address, elf_paths, log, tick_addr=tick_addr,
+                    verify=verify, loaded_copy=loaded_copy, device_name=device_name,
+                    any_device=any_device, _restarted=True,
                 )
             log("  (Re-using existing hook, updating trampoline)")
         else:
@@ -700,6 +748,8 @@ async def load_elf_to_device(
             # the cost of a second bundle launch.
             check = await _ble_read(client, tick_addr, len(patch))
             if bytes(check[: len(patch)]) == patch:
+                if loaded_copy:
+                    shutil.copyfile(elf_path, loaded_copy)
                 log("Verified: meletricks is LIVE")
             else:
                 log("Verify FAILED: hook not present after load")
@@ -732,8 +782,8 @@ def _print_devices(devices: list[tuple[str, str, int]]) -> None:
     for i, (name, addr, rssi) in enumerate(devices):
         _log(f"  [{i}] {name:<32}  {addr}  {rssi:>4} dBm")
 
-def _prompt_choice(devices: list[tuple[str, str, int]]) -> str:
-    """Interactive picker — returns the chosen MAC.  Stdin must be a tty."""
+def _prompt_choice(devices: list[tuple[str, str, int]]) -> tuple[str, str]:
+    """Interactive picker — returns the chosen (name, address).  Stdin must be a tty."""
     if not sys.stdin.isatty():
         raise RuntimeError(
             "Multiple devices matched and stdin is not a tty.  "
@@ -746,10 +796,19 @@ def _prompt_choice(devices: list[tuple[str, str, int]]) -> str:
         if raw.isdigit():
             idx = int(raw)
             if 0 <= idx < len(devices):
-                return devices[idx][1]
+                return devices[idx][:2]
         _log("  invalid choice, try again")
 
-async def _pick_device(name_filter: str | None) -> str:
+async def _device_name(address: str) -> str:
+    """The advertised name of a device given by address."""
+    for name, addr, rssi in await scan_devices():
+        if addr.casefold() == address.casefold():
+            _log(f"Found {name} [{addr}] {rssi} dBm")
+            return name
+    raise RuntimeError(f"device {address} not found over Bluetooth")
+
+async def _pick_device(name_filter: str | None) -> tuple[str, str]:
+    """Scan and return (name, address) of the one device that matches."""
     _log(f"Scanning for BLE devices{f' matching {name_filter!r}' if name_filter else ''}...")
     all_devices = await scan_devices()
     if not all_devices:
@@ -762,7 +821,7 @@ async def _pick_device(name_filter: str | None) -> str:
     if len(matches) == 1:
         name, addr, rssi = matches[0]
         _log(f"Found single match: {name} [{addr}] {rssi} dBm")
-        return addr
+        return name, addr
     _log(f"Multiple matches ({len(matches)}):")
     _print_devices(matches)
     return _prompt_choice(matches)
@@ -777,10 +836,14 @@ async def _cmd_scan(args: argparse.Namespace) -> int:
     _print_devices(devices)
     return 0
 
+def _name_filter(args: argparse.Namespace) -> str | None:
+    return BY_KEY[args.board].ble_name if args.board else args.name
+
 async def _cmd_upload(args: argparse.Namespace) -> int:
-    if not os.path.isfile(args.elf):
-        _log(f"error: {args.elf}: no such file")
-        return 2
+    for elf in args.elf:
+        if not os.path.isfile(elf):
+            _log(f"error: {elf}: no such file")
+            return 2
 
     tick_addr: int | None = None
     if args.hook is not None:
@@ -792,12 +855,13 @@ async def _cmd_upload(args: argparse.Namespace) -> int:
 
     if args.device:
         addr = args.device
+        name = None if args.any_device else await _device_name(addr)
     else:
-        addr = await _pick_device(args.name)
+        name, addr = await _pick_device(_name_filter(args))
 
-    _log(f"--- Loading {os.path.basename(args.elf)} ---")
     ok = await load_elf_to_device(
-        addr, args.elf, _log, tick_addr=tick_addr, verify=args.verify
+        addr, args.elf, _log, tick_addr=tick_addr, verify=args.verify, loaded_copy=args.loaded_copy,
+        device_name=name, any_device=args.any_device,
     )
     return 0 if ok else 1
 
@@ -851,7 +915,7 @@ async def _cmd_verify(args: argparse.Namespace) -> int:
         _log(f"error: {args.elf}: no such file")
         return 2
     tick_addr = int(args.hook, 16) if args.hook else None
-    addr = args.device if args.device else await _pick_device(args.name)
+    addr = args.device if args.device else (await _pick_device(_name_filter(args)))[1]
     live = await verify_loaded(addr, args.elf, _log, tick_addr=tick_addr)
     return 0 if live else 3
 
@@ -867,7 +931,10 @@ def _cli_main(argv: list[str]) -> int:
     scan_p.set_defaults(func=_cmd_scan)
 
     up_p = sub.add_parser("upload", help="Upload an ELF and install the tick hook.")
-    up_p.add_argument("elf", help="path to the ELF file to upload")
+    up_p.add_argument("elf", nargs="+",
+                      help="path to the ELF file to upload; given several builds, the one "
+                           "that fits the display's own firmware is used")
+    up_p.add_argument("--loaded-copy", help="with --verify: copy the ELF that was loaded here")
     up_p.add_argument(
         "--device",
         help="explicit BLE address (skips scan); overrides --name",
@@ -877,6 +944,17 @@ def _cli_main(argv: list[str]) -> int:
         help="case-insensitive substring filter for the device name.  "
              "If exactly one device matches, it is used automatically; "
              "otherwise the user is prompted to pick one.",
+    )
+    up_p.add_argument(
+        "--board",
+        choices=sorted(BY_KEY),
+        help="look for this keyboard; overrides --name",
+    )
+    up_p.add_argument(
+        "--any-device",
+        action="store_true",
+        help="skip the check that the ELF is the build for this keyboard "
+             "(for a renamed display or a new board)",
     )
     up_p.add_argument(
         "--hook",
@@ -899,6 +977,11 @@ def _cli_main(argv: list[str]) -> int:
     ver_p.add_argument("elf", help="path to the ELF file to check")
     ver_p.add_argument("--device", help="explicit BLE address (skips scan)")
     ver_p.add_argument("--name", help="case-insensitive substring filter")
+    ver_p.add_argument(
+        "--board",
+        choices=sorted(BY_KEY),
+        help="look for this keyboard; overrides --name",
+    )
     ver_p.add_argument("--hook", default=None, help="tick hook address (hex) override")
     ver_p.set_defaults(func=_cmd_verify)
 
@@ -1089,7 +1172,7 @@ class _App:
                 return
         else:
             tick_addr = None  # auto-detect from ELF
-        _, addr, _ = self._devices[sel[0]]
+        name, addr, _ = self._devices[sel[0]]
         self._set_busy(True)
         self._enqueue(f"\n--- Loading {os.path.basename(elf)} ---")
 
@@ -1097,7 +1180,8 @@ class _App:
             try:
                 loop = asyncio.new_event_loop()
                 loop.run_until_complete(
-                    load_elf_to_device(addr, elf, self._enqueue, tick_addr=tick_addr)
+                    load_elf_to_device(addr, elf, self._enqueue, tick_addr=tick_addr,
+                                       device_name=name)
                 )
                 loop.close()
             except Exception as e:

@@ -1,4 +1,4 @@
-// Tiga Display — menu bar companion for the Zoom75 TIGA custom screen.
+// Tiga Display — menu bar companion for the custom screen of the Zoom75 TIGA and Zoom TKL Dyna.
 //
 // It talks to the screen firmware through the Python tools the installer puts in
 // ~/Library/Application Support/Tiga (see Meletricks.swift): load the screen,

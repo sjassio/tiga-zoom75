@@ -74,8 +74,10 @@ cp "$SRC"/tools/*.py "$TIGA_HOME/tools/"
 rm -f "$TIGA_HOME/tools/set_text.py" "$TIGA_HOME/tools/set_reminder.py"   # tools of older versions
 cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py \
    "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$SRC"/firmware/tools/TweakLoader/boards.py "$TIGA_HOME/tools/"
-# One build per keyboard: meletricks.elf is for the Zoom75 TIGA.
-cp "$SRC/prebuilt/meletricks.elf" "$SRC/prebuilt/meletricks-zoomtkldyna.elf" "$TIGA_HOME/firmware/"
+# meletricks.elf is for the Zoom75 TIGA. The Dyna comes with two versions of its own
+# firmware, so it has two builds; the loader picks the one that fits.
+cp "$SRC/prebuilt/meletricks.elf" "$SRC/prebuilt/meletricks-zoomtkldyna.elf" \
+   "$SRC/prebuilt/meletricks-zoomtkldyna2.elf" "$TIGA_HOME/firmware/"
 
 # ---- 5. Bluetooth helper ----------------------------------------------------
 # macOS only lets an app with a Bluetooth usage description use Bluetooth, and
@@ -131,21 +133,21 @@ tool() {
 	{ echo "=== $(date '+%Y-%m-%d %H:%M:%S') $*"; cat "$LOG"; } >> "$HISTORY"
 }
 
-# Set $suffix and $title for a board key.
+# Set $suffix, $title and $builds for a board key.
 # The Zoom75 TIGA has the plain file names (see tools/tiga_paths.py).
 describe() {
 	case "$1" in
-		zoom75tiga)  suffix="";        title="Zoom75 TIGA" ;;
-		zoomtkldyna) suffix="-$1"; title="Zoom TKL Dyna" ;;
-		*)           suffix="-$1"; title="$1" ;;
+		zoom75tiga)  suffix="";        title="Zoom75 TIGA";   builds=(meletricks.elf) ;;
+		zoomtkldyna) suffix="-$1"; title="Zoom TKL Dyna"
+		             builds=(meletricks-zoomtkldyna2.elf meletricks-zoomtkldyna.elf) ;;
 	esac
 }
 
 # load_board KEY ADDRESS: load the screen onto that keyboard.
 load_board() {
-	local board="$1" address="$2" attempt suffix title
+	local board="$1" address="$2" attempt suffix title builds
 	describe "$board"
-	local fw="$TIGA_HOME/firmware/meletricks$suffix.elf"
+	builds=("${builds[@]/#/$TIGA_HOME/firmware/}")
 	local loaded="$TIGA_HOME/firmware/meletricks$suffix.loaded.elf"
 	echo "Loading the Tiga screen onto your $title (about 2 minutes). Keep it on and near this Mac."
 	# Save the settings and typing stats of the screen that is running now (if it
@@ -155,9 +157,9 @@ load_board() {
 		grep -q "^vars g_" "$LOG" && echo "Saved your settings and stats."
 	fi
 	for attempt in 1 2 3; do
-		tool tweakloader.py upload "$fw" --device "$address" --verify
+		tool tweakloader.py upload "${builds[@]}" --device "$address" \
+			--verify --loaded-copy "$loaded"
 		if grep -q "is LIVE" "$LOG"; then
-			cp "$fw" "$loaded"
 			if [ -f "$TIGA_HOME/backup$suffix.txt" ]; then
 				sleep 3
 				tool restore.py --board "$board"

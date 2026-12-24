@@ -69,12 +69,14 @@ CFLAGS := \
 # Assembly doesn't take C-only flags
 ASFLAGS := -mcpu=cortex-m3 -mthumb -g
 
+# fw_board_<name> tells the loader which build an ELF is (tools/TweakLoader/boards.py).
 LDFLAGS := \
     -L sdk \
     -T sdk/fr8000.ld \
     --gc-sections \
     --emit-relocs \
-    --undefined=fw_rtc_set
+    --undefined=fw_rtc_set \
+    --defsym=fw_board_$(BOARD)=1
 
 SRCS_C := \
     $(wildcard src/*.c)         \
@@ -149,7 +151,7 @@ UPLOAD_FLAGS  ?=
 DEVICE        ?=
 TWEAKLOADER   := tools/TweakLoader/tweakloader.py
 
-upload_args = $(if $(DEVICE),--device $(DEVICE),$(if $(DEVICE_FILTER),--name "$(DEVICE_FILTER)",--board $(BOARD))) $(UPLOAD_FLAGS)
+upload_args = $(if $(DEVICE),--device $(DEVICE),$(if $(DEVICE_FILTER),--name "$(DEVICE_FILTER)",--board $(BOARD:zoomtkldyna2=zoomtkldyna))) $(UPLOAD_FLAGS)
 
 .PHONY: upload scan
 

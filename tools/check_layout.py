@@ -17,17 +17,11 @@ import sys
 from bleak import BleakClient
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from display import BY_KEY, is_push  # noqa: E402
+import display  # noqa: E402,F401  (puts boards.py on the path)
+from boards import LAYOUTS, is_push  # noqa: E402
 
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
 CHAR_R = "02f00000-0000-0000-0000-00000000ff00"
-# From sdk/boards/<key>/board.h: the clock, the redraw task, and functions.
-PLACES = {
-    "zoom75tiga": (0x110039F4, 0x1100108C, {"sleep": 0x1001DA58, "wake": 0x1001DA74, "draw": 0x10019E60,
-                                            "watchdog": 0x1001E26C, "set clock": 0x1001D96C}),
-    "zoomtkldyna": (0x11003A24, 0x11001082, {"sleep": 0x1001DF04, "wake": 0x1001DF20, "draw": 0x1001A114,
-                                             "watchdog": 0x1001E784, "set clock": 0x1001DE18}),
-}
 # Dumped in full, so a layout that fits neither build can be worked out.
 RANGES = ((0x11001000, 0x800), (0x11003900, 0x200))
 CODE = (0x10010000, 0x12000)      # the stock firmware's own code, read last
@@ -59,17 +53,16 @@ async def main(address):
             for off in range(0, size, CHUNK):
                 await read(start + off, CHUNK)
         lines = []
-        for key, (clock, task, functions) in PLACES.items():
-            board = BY_KEY[key]
-            print(f"places of the {board.title} build:")
-            hook = await read(board.tick_hook, 16)
+        for key, (tick_hook, task, clock, functions) in LAYOUTS.items():
+            print(f"places of the {key} build:")
+            hook = await read(tick_hook, 16)
             year, month, day, second, minute, hour = struct.unpack("<HBBBBB", (await read(clock, 16))[:7])
             await read(task, 16)
             bad = [name for name, addr in functions.items() if not is_push(await read(addr, 64))]
             clock_ok = 2000 <= year < 2100 and 1 <= month <= 12 and 1 <= day <= 31 \
                 and hour < 24 and minute < 60 and second < 60
             lines.append(
-                f"{board.title} build: hook {'ok' if is_push(hook) else 'WRONG'}, "
+                f"{key} build: hook {'ok' if is_push(hook) else 'WRONG'}, "
                 f"clock {'ok' if clock_ok else 'WRONG'} "
                 f"({year}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}), functions "
                 + (f"not recognised: {', '.join(bad)}" if bad else "ok"))

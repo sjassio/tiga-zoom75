@@ -22,6 +22,7 @@ import asyncio
 import datetime
 import os
 import queue
+import shutil
 import struct
 import sys
 import threading
@@ -33,7 +34,7 @@ from bleak import BleakClient, BleakScanner
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from boards import BOARDS, BY_KEY, is_push, mismatch as _board_mismatch
+from boards import BY_KEY, LAYOUTS, board_for_name, build_of, is_push
 from thumb_asm import asm as _thumb_asm  # replaces Keystone (no Apple Silicon wheel)
 try:
     import reloc as _reloc
@@ -215,9 +216,16 @@ def _collect_relocs(elf, target_idx: int):
             info = rel["r_info"]
             yield rel["r_offset"] - base, info & 0xFF, info >> 8
 
-def _elf_tick_hook(path: str) -> int | None:
+def _elf_build(path: str) -> str | None:
     with open(path, "rb") as f:
-        return _read_symtab(ELFFile(f))[1].get("fw_tick_hook")
+        return build_of(_read_symtab(ELFFile(f))[1])
+
+async def _layout_fits(client: BleakClient, build: str) -> bool:
+    """Does the display's own firmware have the functions this build calls?"""
+    for addr in LAYOUTS[build].functions.values():
+        if not is_push(await _ble_read(client, addr, READ_MIN)):
+            return False
+    return True
 
 def _elf_has_relocs(path: str) -> bool:
     try:
@@ -523,29 +531,36 @@ async def scan_devices() -> list[tuple[str, str, int]]:
 
 async def load_elf_to_device(
     device_address: str,
-    elf_path: str,
+    elf_paths: str | list[str],
     log: Callable[[str], None],
     tick_addr: int | None = None,
     verify: bool = False,
+    loaded_copy: str | None = None,
     device_name: str | None = None,
     any_device: bool = False,
     _restarted: bool = False,
 ) -> bool:
     """Full sequence: connect → upload ELF → zero BSS → install tick hook.
 
-    Refuses before connecting when the ELF is not the build for the keyboard
-    called `device_name` (see boards.py), unless `any_device` is set.
+    Given several ELFs, loads the one whose build fits the display's own
+    firmware. Refuses, before writing anything, when none is for the keyboard
+    called `device_name` or none fits (see boards.py), unless `any_device` is
+    set. After a verified load, `loaded_copy` gets a copy of the ELF used.
 
     If `tick_addr` is None, the patch site is discovered from the ELF's
     `fw_tick_hook` symbol (defined per-board via FW_TICK_HOOK in board.h).
     """
+    elf_path, *_ = candidates = [elf_paths] if isinstance(elf_paths, str) else list(elf_paths)
     if not any_device:
+        board = board_for_name(device_name)
         try:
-            wrong = _board_mismatch(device_name, _elf_tick_hook(elf_path))
+            candidates = [p for p in candidates if board and _elf_build(p) in board.builds]
         except Exception as e:
-            wrong = f"cannot read {elf_path}: {e}"
-        if wrong:
-            log(f"Refused, nothing was written: {wrong}.")
+            log(f"Refused, nothing was written: cannot read the firmware: {e}.")
+            return False
+        if not candidates:
+            log("Refused, nothing was written: this firmware is not a build for "
+                f"{'a ' + board.title if board else repr(device_name)}.")
             return False
     log(f"Connecting to {device_address}...")
     client = BleakClient(device_address)
@@ -565,6 +580,15 @@ async def load_elf_to_device(
             await asyncio.wait_for(client.connect(), timeout=20)
         await asyncio.sleep(0.5)
         log("Connected.")
+
+        if not any_device:
+            for elf_path in candidates:
+                if await _layout_fits(client, _elf_build(elf_path)):
+                    break
+            else:
+                log("Refused, nothing was written: the keyboard's own firmware is a version "
+                    "that no build fits yet.")
+                return False
 
         log(f"  Parsing {os.path.basename(elf_path)}...")
         if _elf_has_relocs(elf_path) and _reloc is not None:
@@ -603,19 +627,9 @@ async def load_elf_to_device(
         log(f"  Hook site holds {bytes(site_bytes).hex()}")
         already_patched = site_bytes[: len(patch)] == patch
 
-        # The name says which keyboard it is, not which stock firmware it runs.
-        # If the tick handler is not here but does start where another build
-        # hooks it, the addresses of this ELF do not fit: patching would
-        # overwrite data and crash the display.
+        # Patching anything but the start of the tick handler crashes the display.
         if not any_device and not already_patched and not is_push(bytes(site_bytes)):
-            for other in BOARDS:
-                if other.tick_hook != tick_addr and is_push(
-                    await _ble_read(client, other.tick_hook, READ_MIN)
-                ):
-                    raise RuntimeError(
-                        "Refused, nothing was written: the keyboard's own firmware has the "
-                        f"memory layout of the {other.title}, which this build does not fit."
-                    )
+            raise RuntimeError("Refused, nothing was written: no tick handler at the hook address.")
 
         if already_patched:
             tramp_bytes = await _ble_read(client, _TRAMPOLINE_ADDR, 256)
@@ -650,8 +664,8 @@ async def load_elf_to_device(
                     pass
                 await asyncio.sleep(4.0)
                 return await load_elf_to_device(
-                    device_address, elf_path, log, tick_addr=tick_addr,
-                    verify=verify, device_name=device_name,
+                    device_address, elf_paths, log, tick_addr=tick_addr,
+                    verify=verify, loaded_copy=loaded_copy, device_name=device_name,
                     any_device=any_device, _restarted=True,
                 )
             log("  (Re-using existing hook, updating trampoline)")
@@ -734,6 +748,8 @@ async def load_elf_to_device(
             # the cost of a second bundle launch.
             check = await _ble_read(client, tick_addr, len(patch))
             if bytes(check[: len(patch)]) == patch:
+                if loaded_copy:
+                    shutil.copyfile(elf_path, loaded_copy)
                 log("Verified: meletricks is LIVE")
             else:
                 log("Verify FAILED: hook not present after load")
@@ -824,9 +840,10 @@ def _name_filter(args: argparse.Namespace) -> str | None:
     return BY_KEY[args.board].ble_name if args.board else args.name
 
 async def _cmd_upload(args: argparse.Namespace) -> int:
-    if not os.path.isfile(args.elf):
-        _log(f"error: {args.elf}: no such file")
-        return 2
+    for elf in args.elf:
+        if not os.path.isfile(elf):
+            _log(f"error: {elf}: no such file")
+            return 2
 
     tick_addr: int | None = None
     if args.hook is not None:
@@ -842,9 +859,8 @@ async def _cmd_upload(args: argparse.Namespace) -> int:
     else:
         name, addr = await _pick_device(_name_filter(args))
 
-    _log(f"--- Loading {os.path.basename(args.elf)} ---")
     ok = await load_elf_to_device(
-        addr, args.elf, _log, tick_addr=tick_addr, verify=args.verify,
+        addr, args.elf, _log, tick_addr=tick_addr, verify=args.verify, loaded_copy=args.loaded_copy,
         device_name=name, any_device=args.any_device,
     )
     return 0 if ok else 1
@@ -915,7 +931,10 @@ def _cli_main(argv: list[str]) -> int:
     scan_p.set_defaults(func=_cmd_scan)
 
     up_p = sub.add_parser("upload", help="Upload an ELF and install the tick hook.")
-    up_p.add_argument("elf", help="path to the ELF file to upload")
+    up_p.add_argument("elf", nargs="+",
+                      help="path to the ELF file to upload; given several builds, the one "
+                           "that fits the display's own firmware is used")
+    up_p.add_argument("--loaded-copy", help="with --verify: copy the ELF that was loaded here")
     up_p.add_argument(
         "--device",
         help="explicit BLE address (skips scan); overrides --name",

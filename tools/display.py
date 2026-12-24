@@ -8,7 +8,7 @@ from bleak import BleakScanner
 _HERE = os.path.dirname(os.path.abspath(__file__))
 # boards.py sits next to these scripts once installed, and here in the repository.
 sys.path[1:1] = [_HERE, os.path.join(_HERE, "../firmware/tools/TweakLoader")]
-from boards import BY_KEY, board_for_name, is_push  # noqa: E402,F401
+from boards import BY_KEY, board_for_name  # noqa: E402
 from tiga_paths import own_address  # noqa: E402
 
 

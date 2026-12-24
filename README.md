@@ -29,7 +29,8 @@ with animations and pictures. This replaces it with a screen that is actually
 
 It works on two keyboards: the **Zoom75 TIGA** and the **Zoom TKL Dyna**. Each
 has its own build of the same screen; the installer sees which keyboard is on
-and loads the right one. The Dyna build is new and has not been tried on a real
+and loads the right one. The Dyna comes with at least two versions of its own
+firmware, so it has two builds. These are new and have not been tried on a real
 Dyna yet.
 
 The firmware is built on [meletricks](https://github.com/athdesk/meletricks) by
@@ -318,7 +319,7 @@ is probably connected to the screen, which seems to hide it:
 2. Switch the keyboard off and on, and run **Load Tiga Screen** again right away.
 
 **"Refused, nothing was written".** The firmware is not the build for this
-keyboard, or the keyboard's own firmware is a version it does not fit. `bash
+keyboard, or the keyboard's own firmware is a version that no build fits yet. `bash
 install.sh --check` reads (and only reads) from the keyboard and reports which
 build fits. The two keyboards need different builds, and the wrong one would
 freeze the screen, so the loader checks before it writes anything.
@@ -384,6 +385,7 @@ cd firmware
 make
 arm-none-eabi-objcopy --strip-debug build/zoom75tiga/meletricks.elf ../prebuilt/meletricks.elf
 arm-none-eabi-objcopy --strip-debug build/zoomtkldyna/meletricks.elf ../prebuilt/meletricks-zoomtkldyna.elf
+arm-none-eabi-objcopy --strip-debug build/zoomtkldyna2/meletricks.elf ../prebuilt/meletricks-zoomtkldyna2.elf
 ```
 
 The custom screen is `firmware/app/screens/screen_neon.c`. The big typing

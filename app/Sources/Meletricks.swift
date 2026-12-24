@@ -22,19 +22,23 @@ enum Mele {
         let key: String        // what the tools take as --board
         let title: String
         let bleName: String    // lower case
+        /// Firmware files; the loader picks the one that fits the keyboard.
+        let builds: [String]
         /// The Zoom75 TIGA has the plain file names (see tools/tiga_paths.py).
         var fileSuffix: String { key == "zoom75tiga" ? "" : "-\(key)" }
     }
     static let boards = [
-        Board(key: "zoom75tiga", title: "Zoom75 TIGA", bleName: "zoom75 tiga"),
-        Board(key: "zoomtkldyna", title: "Zoom TKL Dyna", bleName: "zoom tkl dyna"),
+        Board(key: "zoom75tiga", title: "Zoom75 TIGA", bleName: "zoom75 tiga",
+              builds: ["meletricks.elf"]),
+        Board(key: "zoomtkldyna", title: "Zoom TKL Dyna", bleName: "zoom tkl dyna",
+              builds: ["meletricks-zoomtkldyna2.elf", "meletricks-zoomtkldyna.elf"]),
     ]
     /// The keyboard the app works with now (menu: Keyboard).
     static var board = boards[0]
 
-    static var elf: String { "\(home)/firmware/meletricks\(board.fileSuffix).elf" }
+    static var elfs: [String] { board.builds.map { "\(home)/firmware/\($0)" } }
     /// Copy of the ELF that is running on the keyboard. The live-settings scripts
-    /// look up addresses in this one, so rebuilding `elf` without loading it
+    /// look up addresses in this one, so rebuilding `elfs` without loading them
     /// can never make them write to the wrong place.
     static var loadedElf: String { "\(home)/firmware/meletricks\(board.fileSuffix).loaded.elf" }
     /// Address of the user's own keyboard, confirmed in "Load Tiga Screen".
@@ -55,7 +59,8 @@ enum Mele {
     /// True once install.sh has set up the tools and the Bluetooth helper.
     static var installed: Bool {
         let fm = FileManager.default
-        return fm.fileExists(atPath: bleApp) && fm.fileExists(atPath: loaderPy) && fm.fileExists(atPath: elf)
+        return fm.fileExists(atPath: bleApp) && fm.fileExists(atPath: loaderPy)
+            && elfs.allSatisfy { fm.fileExists(atPath: $0) }
     }
 
     /// Clock screen colour presets as (name, RGB565) — mirror the firmware
@@ -117,11 +122,12 @@ enum Mele {
             done(false, "run Load Tiga Screen once to choose your \(board.title)")
             return
         }
-        runBundle([loaderPy, "upload", elf, "--device", address, "--verify"]) { tail in
+        runBundle([loaderPy, "upload"] + elfs
+                  + ["--device", address, "--verify", "--loaded-copy", loadedElf]) { tail in
             if tail.contains("LIVE") {
-                try? FileManager.default.removeItem(atPath: loadedElf)
-                try? FileManager.default.copyItem(atPath: elf, toPath: loadedElf)
                 done(true, "Custom screen loaded")
+            } else if tail.contains("Refused") {
+                done(false, tail)       // trying again would not help
             } else if attempt < maxAttempts {
                 // Disconnect, device not found, or verify failed — try again.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
@@ -138,7 +144,7 @@ enum Mele {
     /// Check (over BLE, via the loader's `verify`) whether meletricks is live.
     static func verifyLoaded(done: @escaping (Bool) -> Void) {
         guard let address = ownAddress else { done(false); return }
-        runBundle([loaderPy, "verify", elf, "--device", address]) { tail in
+        runBundle([loaderPy, "verify", loadedElf, "--device", address]) { tail in
             done(tail.contains("LIVE"))
         }
     }

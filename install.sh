@@ -251,11 +251,11 @@ if [ "$mode" = "--check" ]; then
 	for item in $todo; do
 		describe "${item%%/*}"
 		report="$TIGA_HOME/check-${item%%/*}.txt"
-		echo "Reading from your $title. Nothing is loaded or changed."
+		echo "Reading from your $title. Nothing is loaded or changed. This takes a minute or two."
 		tool check_layout.py --device "${item#*/}"
 		cp "$LOG" "$report"
 		sed -n 's/^result /  /p' "$LOG"
-		grep -q "^result" "$LOG" || echo "The check did not finish: $(tail -1 "$LOG")"
+		grep -q "^complete" "$LOG" || echo "The check did not finish: $(tail -1 "$LOG")"
 		echo "Full report: $report"
 	done
 	exit 0

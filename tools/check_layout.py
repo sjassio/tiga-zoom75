@@ -30,6 +30,7 @@ PLACES = {
 }
 # Dumped in full, so a layout that fits neither build can be worked out.
 RANGES = ((0x11001000, 0x800), (0x11003900, 0x200))
+CODE = (0x10010000, 0x12000)      # the stock firmware's own code, read last
 CHUNK = 128
 
 
@@ -44,6 +45,15 @@ async def main(address):
             data = bytes(await client.read_gatt_char(CHAR_R))[:size]
             print(f"  {addr:08x} {data.hex()}", flush=True)
             return data
+
+        # Version strings, if the display publishes any (Device Information).
+        for service in client.services:
+            for char in service.characteristics:
+                if service.uuid.startswith("0000180a") and "read" in char.properties:
+                    try:
+                        print(f"info {char.description}: {bytes(await client.read_gatt_char(char))!r}")
+                    except Exception as e:
+                        print(f"info {char.description}: {e}")
 
         for start, size in RANGES:
             for off in range(0, size, CHUNK):
@@ -63,8 +73,14 @@ async def main(address):
                 f"clock {'ok' if clock_ok else 'WRONG'} "
                 f"({year}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}), functions "
                 + (f"not recognised: {', '.join(bad)}" if bad else "ok"))
-    for line in lines:
-        print("result " + line)
+        for line in lines:
+            print("result " + line, flush=True)
+        # Last, because it is long: all that is needed to look up the addresses
+        # when neither build fits.
+        print("stock firmware code:")
+        for off in range(0, CODE[1], CHUNK):
+            await read(CODE[0] + off, CHUNK)
+        print("complete", flush=True)
 
 
 if __name__ == "__main__":

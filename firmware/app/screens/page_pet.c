@@ -119,4 +119,4 @@ static int pet_tick(u32 now)
     return 1;
 }
 
-const ExtraPage page_pet = { .draw = pet_draw, .tick = pet_tick, .typed = pet_typed };
+const ExtraPage page_pet = { .name = "Pet", .draw = pet_draw, .tick = pet_tick, .typed = pet_typed };

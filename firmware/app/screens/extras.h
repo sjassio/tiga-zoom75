@@ -8,6 +8,7 @@
  * file; nothing else refers to it. (The drawings in animals.c are
  * shared by the pet, the game and the screensaver.) A page covers the whole screen, 320 x 172. */
 typedef struct {
+    const char *name;            /* in the list of pages in the settings */
     /* full = the screen holds something else: paint everything. Otherwise only
      * what changed since the last draw has to be painted. */
     void (*draw)(GfxFb *fb, GfxColor ink, GfxColor bg, int full);
@@ -20,6 +21,11 @@ typedef struct {
 
 extern const ExtraPage *const EXTRA_PAGES[];
 extern const int EXTRA_COUNT;
+
+/* Pages switched off in the settings, one bit each: focus, stats, then the
+ * extra pages in their order. 0 = all pages on. Host-pokeable. */
+extern volatile u8 g_pages_off;
+#define PAGE_BIT_EXTRA 2                    /* bit of the first extra page */
 
 void extras_typed(u32 t_ms);
 

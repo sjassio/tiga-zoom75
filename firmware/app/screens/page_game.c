@@ -207,4 +207,4 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
                 s_state == G_OVER ? "Space  again" : "Space  start, then jump", dim);
 }
 
-const ExtraPage page_game = { .draw = game_draw, .tick = game_tick, .key = game_key, .enter = game_enter };
+const ExtraPage page_game = { .name = "Dino Jump", .draw = game_draw, .tick = game_tick, .key = game_key, .enter = game_enter };

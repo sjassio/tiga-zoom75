@@ -22,7 +22,7 @@ done
 # Settings and stats the page saves and puts back, like tools/get_vars.py.
 EXPORTS=()
 for v in g_kbd_layout g_clock_fg g_clock_bg g_clock_12h g_type_hold_ms g_type_fade_ms \
-         g_sleep_idx g_focus_min g_type_echo g_wpm_avg_hours g_saver g_pet g_stats; do
+         g_sleep_idx g_focus_min g_type_echo g_wpm_avg_hours g_saver g_pet g_pages_off g_stats; do
 	EXPORTS+=("-Wl,--export=$v")
 done
 

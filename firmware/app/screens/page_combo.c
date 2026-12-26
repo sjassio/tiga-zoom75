@@ -149,4 +149,4 @@ static int combo_tick(u32 now)
     return 1;
 }
 
-const ExtraPage page_combo = { .draw = combo_draw, .tick = combo_tick, .typed = combo_typed };
+const ExtraPage page_combo = { .name = "Combo", .draw = combo_draw, .tick = combo_tick, .typed = combo_typed };

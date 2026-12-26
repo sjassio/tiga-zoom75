@@ -220,11 +220,25 @@ int  neon_egg_active(void) { return s_egg; }
 void neon_egg_show(void)   { s_egg = 1; g_type_flash = 0; neon_redraw(); }
 void neon_egg_hide(void)   { s_egg = 0; g_type_flash = 0; neon_redraw(); }
 
+/* Pages that can be switched off in the settings: all but the clock and the
+ * settings themselves. */
+volatile u8 g_pages_off __attribute__((used)) = 0;
+#define TOGGLE_COUNT (PAGE_BIT_EXTRA + EXTRA_COUNT)
+
+static int page_hidden(u32 page)
+{
+    if (page == PAGE_CLOCK || page == PAGE_SET) return 0;
+    u32 bit = page == PAGE_FOCUS ? 0u : page == PAGE_STATS ? 1u : page - PAGE_EXTRA + PAGE_BIT_EXTRA;
+    return (g_pages_off >> bit) & 1u;
+}
+
 /* dir > 0: next page, dir < 0: previous. clock -> focus -> settings -> stats
- * -> the extra pages. */
+ * -> the extra pages, without the ones that are switched off. */
 void neon_page_step(int dir)
 {
-    s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
+    do {
+        s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
+    } while (page_hidden(s_page));
     s_set_active = 0;
     g_type_flash = 0;
     neon_redraw();
@@ -235,6 +249,7 @@ void neon_page_step(int dir)
  * Fn+PgUp/PgDn move the selection, Left/Right or Fn+Enter change the row,
  * Esc or "Done" closes it. On the two colour rows Fn+Enter opens the colour
  * picker (color_pick.c) instead; Left/Right still step through the presets.
+ * "Pages" opens a second list, to switch pages on and off.
  * It edits the same variables the Mac app writes over BLE, so the app can read
  * them back (tools/get_vars.py) and keep its own copy in step. */
 extern volatile u8 g_kbd_layout;
@@ -246,7 +261,8 @@ volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
 /* Average WPM on the stats page: over the last 1 or 24 hours. Host-pokeable. */
 volatile u8 g_wpm_avg_hours __attribute__((used)) = 1;
 
-#define SET_ROWS 12         /* eleven settings + "Done" */
+#define SET_ROWS 13         /* twelve settings + "Done" */
+#define ROW_PAGES 11
 #define SET_VISIBLE 6       /* rows that fit on screen; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
 static const SetColor SET_FG[] = {      /* same presets as the app */
@@ -368,7 +384,7 @@ static const char *set_value(int row)
     static const char *const DUR[]    = { "Short", "Normal", "Long", "Off" };
     static const char *const SLEEP[]  = { "Off", "1 min", "2 min", "5 min", "10 min" };
     static const char *const PET[]    = { "Dog", "Cat", "Penguin", "Maltese" };
-    static char goal[12];
+    static char goal[16];
     int i;
     switch (row) {
     case 0: i = set_color_idx(SET_FG, 6, (u16)g_clock_fg); return i < 0 ? "Custom" : SET_FG[i].name;
@@ -385,8 +401,43 @@ static const char *set_value(int row)
         return goal;
     case 9: return PET[g_pet < PET_COUNT ? g_pet : 0];
     case 10: return g_saver == SAVER_OFF ? "Off" : "Penguin";
+    case ROW_PAGES: {
+        int on = 0;
+        for (int b = 0; b < TOGGLE_COUNT; b++) on += !((g_pages_off >> b) & 1u);
+        if (on == TOGGLE_COUNT) return "All";
+        int n = u2s(goal, (u32)on);
+        for (const char *of = " of "; *of; of++) goal[n++] = *of;
+        n += u2s(goal + n, (u32)TOGGLE_COUNT);
+        goal[n] = 0;
+        return goal;
+    }
     default: return "";
     }
+}
+
+/* ---- the list of pages, on top of the settings list ---- */
+static u8 s_pages_open, s_pages_sel;
+
+static const char *pages_name(int row)
+{
+    if (row == 0) return "Focus";
+    if (row == 1) return "Stats";
+    return row < TOGGLE_COUNT ? EXTRA_PAGES[row - PAGE_BIT_EXTRA]->name : "Done";
+}
+static const char *pages_value(int row)
+{
+    if (row >= TOGGLE_COUNT) return "";
+    return (g_pages_off >> row) & 1u ? "Off" : "On";
+}
+static void pages_change(int dir)
+{
+    if (s_pages_sel >= TOGGLE_COUNT) {               /* "Done" */
+        if (dir > 0) s_pages_open = 0;
+        return;
+    }
+    g_pages_off ^= (u8)(1u << s_pages_sel);
+    /* without its page a running timer could not be stopped */
+    if (s_pages_sel == 0 && page_hidden(PAGE_FOCUS)) s_focus = FOCUS_IDLE;
 }
 
 int  neon_on_settings_page(void) { return s_page == PAGE_SET; }
@@ -398,11 +449,17 @@ int  neon_settings_active(void)  { return s_page == PAGE_SET && s_set_active; }
 static u32 s_set_last_ms;
 void neon_settings_enter(void)
 {
-    s_set_active = 1; s_set_sel = 0; s_picking = 0; s_set_last_ms = fr_millis();
+    s_set_active = 1; s_set_sel = 0; s_picking = 0; s_pages_open = 0; s_set_last_ms = fr_millis();
     g_type_flash = 0;
     neon_redraw();
 }
-void neon_settings_leave(void)   { s_set_active = 0; neon_redraw(); }
+void neon_settings_leave(void)            /* one list back */
+{
+    s_set_last_ms = fr_millis();
+    if (s_pages_open) s_pages_open = 0;
+    else s_set_active = 0;
+    neon_redraw();
+}
 
 /* The picker lives inside the open list, so whatever closes the list (idle
  * time-out, a page change, the focus timer) drops it without saving. */
@@ -440,7 +497,7 @@ void neon_settings_press(void)
             s_picking = 0;
         }
         neon_redraw();
-    } else if (s_set_sel < 2) {              /* Text, Background */
+    } else if (!s_pages_open && s_set_sel < 2) {              /* Text, Background */
         s_set_last_ms = fr_millis();
         color_pick_open(s_set_sel == 1, g_clock_fg, g_clock_bg);
         s_picking = 1;
@@ -453,7 +510,9 @@ void neon_settings_press(void)
 void neon_settings_move(int dir)
 {
     s_set_last_ms = fr_millis();
-    s_set_sel = (u8)((s_set_sel + (dir > 0 ? 1 : SET_ROWS - 1)) % SET_ROWS);
+    u8 *sel = s_pages_open ? &s_pages_sel : &s_set_sel;
+    int rows = s_pages_open ? TOGGLE_COUNT + 1 : SET_ROWS;
+    *sel = (u8)((*sel + (dir > 0 ? 1 : rows - 1)) % rows);
     neon_redraw();
 }
 
@@ -466,6 +525,7 @@ void neon_settings_change(int dir)
 {
     int i;
     s_set_last_ms = fr_millis();
+    if (s_pages_open) { pages_change(dir); neon_redraw(); return; }
     switch (s_set_sel) {
     case 0:
         i = set_color_idx(SET_FG, 6, (u16)g_clock_fg);
@@ -500,6 +560,7 @@ void neon_settings_change(int dir)
     case 8: stats_goal_step(dir); break;
     case 9: g_pet = (u8)set_step(g_pet < PET_COUNT ? g_pet : 0, PET_COUNT, dir); break;
     case 10: g_saver = g_saver == SAVER_OFF ? SAVER_PENGUIN : SAVER_OFF; break;
+    case ROW_PAGES: s_pages_open = 1; s_pages_sel = 0; break;
     default: if (dir > 0) s_set_active = 0; break;   /* "Done": step out */
     }
     neon_redraw();
@@ -524,25 +585,27 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
 {
     static const char *const NAME[SET_ROWS] = {
         "Text", "Background", "Time", "Layout", "Type Screen", "Fade Effect", "Sleep",
-        "Avg WPM", "Daily Goal", "Pet", "Screensaver", "Done",
+        "Avg WPM", "Daily Goal", "Pet", "Screensaver", "Pages", "Done",
     };
     const GfxFont *f = &SET_FONT;
     const int rh = 27;                   /* leaves a few pixels free at the edges */
-    int first = (s_set_active && s_set_sel >= SET_VISIBLE) ? s_set_sel - SET_VISIBLE + 1 : 0;
+    int pages = s_set_active && s_pages_open;
+    int cur = pages ? s_pages_sel : s_set_sel, rows = pages ? TOGGLE_COUNT + 1 : SET_ROWS;
+    int first = (s_set_active && cur >= SET_VISIBLE) ? cur - SET_VISIBLE + 1 : 0;
     int top = y0 + (H - SET_VISIBLE * rh) / 2;
     if (s_set_active)                    /* bar first, so it cannot cut text */
-        GfxFillRect(fb, x0 + 4, top + (s_set_sel - first) * rh, W - 8, rh, ink);
-    for (int r = first; r < first + SET_VISIBLE && r < SET_ROWS; r++) {
+        GfxFillRect(fb, x0 + 4, top + (cur - first) * rh, W - 8, rh, ink);
+    for (int r = first; r < first + SET_VISIBLE && r < rows; r++) {
         int y = top + (r - first) * rh;
-        int sel = s_set_active && r == s_set_sel;
+        int sel = s_set_active && r == cur;
         GfxColor tc = ink;
         if (sel) tc = bg;                /* selected row: inverted */
-        const char *v = set_value(r);
+        const char *v = pages ? pages_value(r) : set_value(r);
         int ty = y + (rh - f->line_height) / 2;
-        GfxDrawText(fb, f, x0 + CLK_SIDE, ty, NAME[r], tc);
+        GfxDrawText(fb, f, x0 + CLK_SIDE, ty, pages ? pages_name(r) : NAME[r], tc);
         int vx = x0 + W - CLK_SIDE - GfxTextWidth(f, v);
         GfxDrawText(fb, f, vx, ty, v, tc);
-        if (r < 2) {                     /* colour rows: a swatch of the value */
+        if (r < 2 && !pages) {           /* colour rows: a swatch of the value */
             GfxColor c = (r == 0) ? ink : bg;
             GfxFillRect(fb, vx - 24, y + 4, 16, 16, tc);
             GfxFillRect(fb, vx - 22, y + 6, 12, 12, c);

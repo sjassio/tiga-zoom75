@@ -213,6 +213,9 @@ Press **Fn+PgUp** for the next page and **Fn+PgDn** for the previous one:
 **Clock** → **Focus** → **Settings** → **Stats** → **Daily goal** → **Pet** →
 **Combo** → **Dino jump** → back to **Clock**
 
+Pages you do not use can be switched off with **Pages** in the
+[settings](#settings-on-the-keyboard).
+
 Typing shows the big key echo on the clock page, or also on the focus, settings
 and stats pages if you set **Type Screen** to **All pages**. Keys a page uses itself (such as Esc and the
 arrows on the focus page) are never echoed.
@@ -265,6 +268,7 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 | **Daily Goal** | Average (of your past days), or 1.000 to 30.000 keys |
 | **Pet** | Dog, Cat, Penguin, Maltese |
 | **Screensaver** | Penguin, Off |
+| **Pages** | Opens a list to switch each page on or off. The clock and the settings always stay |
 
 Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
 also closes by itself after 20 seconds without a key. Changes apply at once.

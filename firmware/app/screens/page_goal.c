@@ -78,4 +78,4 @@ static int goal_tick(u32 now)
     return 1;
 }
 
-const ExtraPage page_goal = { .draw = goal_draw, .tick = goal_tick };
+const ExtraPage page_goal = { .name = "Daily Goal", .draw = goal_draw, .tick = goal_tick };

@@ -73,6 +73,7 @@ static const rule_t RULES[] = {
     { &g_wpm_avg_hours, 1, K_VALUE, 24 },
     { &g_saver,         1, K_VALUE, SAVER_COUNT - 1 },
     { &g_pet,           1, K_VALUE, PET_COUNT - 1 },
+    { &g_pages_off,     1, K_VALUE, 0xFF },
     { &g_type_hold_ms,  2, K_VALUE, 5000 },
     { &g_type_fade_ms,  2, K_VALUE, 5000 },
     { &g_clock_fg,      2, K_VALUE, 0xFFFF },

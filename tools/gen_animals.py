@@ -496,7 +496,7 @@ def penguin_foot(a, x, y):
     a.shade(f, PEN["deep"], 0, 1.2)
 
 
-def penguin_walk(ph):
+def penguin_walk(ph, size=None):
     a = Art(80, 90)
     s = math.sin(2 * math.pi * ph)
     penguin_body(a, wing=2.5 + 2 * abs(s))
@@ -506,25 +506,25 @@ def penguin_walk(ph):
     penguin_foot(b, 43 - 5 * c, 90 - max(0, s) * 5)
     penguin_foot(b, 31 + 5 * c, 90 - max(0, -s) * 5)
     b.img.alpha_composite(a.img)
-    return b.done()
+    return b.done(size=size)
 
 
-def penguin_sit(blink):
+def penguin_sit(blink, size=None):
     a = Art(80, 90)
     penguin_foot(a, 44, 90)
     penguin_foot(a, 30, 90)
     penguin_body(a, shut=blink)
-    return a.done()
+    return a.done(size=size)
 
 
-def penguin_look():
+def penguin_look(size=None):
     """Turned round, to see what is behind it."""
     a = Art(80, 90)
     penguin_foot(a, 44, 90)
     penguin_foot(a, 30, 90)
     penguin_body(a)
     a.img = a.img.transform(a.img.size, Image.AFFINE, (-1, 0, 78 * S, 0, 1, 0))
-    return a.done()
+    return a.done(size=size)
 
 
 def penguin_sleep(breath):
@@ -538,7 +538,24 @@ def penguin_sleep(breath):
     return a.done()
 
 
-def penguin_slide():
+def penguin_slip(deg):
+    """No grip: wings out, over to one side."""
+    a = Art(120, 96)
+    a.img.paste(penguin_slip_body(), (20 * S, 4 * S))
+    a.turn(deg, 58, 92)
+    return a.done()
+
+
+def penguin_slip_body():
+    b = Art(80, 90)
+    penguin_foot(b, 48, 90)
+    penguin_foot(b, 27, 90)
+    penguin_body(b, wing=9)
+    return b.img
+
+
+def penguin_slide(down=None, size=None):
+    """On its belly; down = nose down by that many degrees, on the ground at its lowest point."""
     C, a = PEN, Art(116, 48)
     for dy in (0, 7):
         a.paint(a.tube([(16, 30 + dy, 3), (8, 27 + dy, 3), (2.5, 23 + dy, 2)]), C["deep" if dy == 0 else "orange"])
@@ -554,7 +571,14 @@ def penguin_slide():
     w = a.tube([(66, 28, 5.5), (50, 27, 6), (34, 21, 3)])
     a.paint(w, C["dark"])
     a.shade(w, C["coat"], 0, -2)
-    return a.done()
+    if down is None:
+        return a.done()
+    b = Art(132, 132)
+    b.img.paste(a.img, (8 * S, 42 * S))
+    b.turn(-down, 66, 66)
+    low = b.img.getbbox()[3]
+    b.img = ImageChops.offset(b.img, 0, b.img.height - low)
+    return b.done(size=size)
 
 
 # ---- Maltese -----------------------------------------------------------------
@@ -874,6 +898,23 @@ def pterosaur(ph):
 
 # ---- scenery -----------------------------------------------------------------
 
+def fish(turn, back=False):
+    a = Art(40, 40)
+    tail = a.corner([(11, 20), (3, 13), (5, 20), (3, 27)], 1.2)
+    fins = union(a.corner([(18, 14), (25, 9), (27, 15)], 1), a.corner([(19, 26), (23, 30), (25, 25)], 1))
+    a.paint(union(tail, fins), "D9720A")
+    body = a.tube([(10, 20, 2.5), (18, 20, 6.5), (27, 20, 6.5), (34, 20.5, 3)])
+    a.paint(body, "FF9A1F")
+    a.paint(a.tube([(14, 25, 2), (24, 27, 3.5), (33, 24, 2)]), "FFE0A8", body)
+    a.shade(body, "FFC267", 0, -1.6)
+    a.paint(a.oval(29, 18, 2.4, 2.4), "FFFFFF")
+    a.paint(a.oval(29.6, 18, 1.3, 1.3), "26211F")
+    a.turn(-turn, 20, 20)
+    if back:
+        a.img = a.img.transpose(Image.FLIP_LEFT_RIGHT)
+    return a.done()
+
+
 def heart():
     a = Art(24, 22)
     m = a.patch([(12, 21), (3.5, 13), (1.5, 6.5), (6.5, 1.8), (12, 5.6), (17.5, 1.8), (22.5, 6.5), (20.5, 13)])
@@ -919,6 +960,9 @@ def loop(f, n, *how):
     return [f(i / n, *how) for i in range(n)]
 
 
+CHICK, CHICK_SLIDE = (44, 50), (72, 72)          # the penguin at 0.55
+
+
 def poses():
     """{animal: {pose: frames}}, in the order of the enums in extras.h."""
     return {
@@ -927,13 +971,17 @@ def poses():
                 "WALK": loop(dog_run, 6, True), "CANTER": loop(dog_gallop, 6, CANTER)},
         "CAT": {"RUN": loop(cat_run, 6), "SIT": [cat_sit(0), cat_sit(1)], "SLEEP": [cat_sleep(0), cat_sleep(1)]},
         "PENGUIN": {"RUN": loop(penguin_walk, 6), "SIT": [penguin_sit(0), penguin_sit(1), penguin_look()],
-                    "SLEEP": [penguin_sleep(0), penguin_sleep(1)], "SLIDE": [penguin_slide()]},
+                    "SLEEP": [penguin_sleep(0), penguin_sleep(1)], "SLIDE": [penguin_slide()],
+                    "SLIP": [penguin_slip(-13), penguin_slip(13)]},
         "MALTESE": {"RUN": loop(maltese_run, 6), "SIT": [maltese_sit(0), maltese_sit(1)],
                     "SLEEP": [maltese_sleep(0), maltese_sleep(1)], "GALLOP": loop(maltese_gallop, 6),
                     "WALK": loop(maltese_run, 6, True), "CANTER": loop(maltese_gallop, 6, CANTER)},
+        "CHICK": {"RUN": loop(penguin_walk, 6, CHICK), "SIT": [penguin_sit(0, CHICK), penguin_sit(1, CHICK), penguin_look(CHICK)],
+                  "SLIDE": [penguin_slide(d, CHICK_SLIDE) for d in (0, 31, 58, -45)]},
         "DINO": {"RUN": loop(dino, 6), "SIT": [dino(run=False, jaw=.1), dino(run=False, jaw=1), dino(run=False, jaw=.7, hit=True)]},
         "SCENE": {"HEART": [heart()], "CLOUD": [cloud()], "CACTUS": [cactus(i) for i in range(3)],
-                  "FLYER": loop(pterosaur, 6)},
+                  "FLYER": loop(pterosaur, 6),
+                  "FISH": [fish(-55), fish(0), fish(55), fish(-15, True)]},
     }
 
 
@@ -983,7 +1031,7 @@ def main(out, preview=None):
             fs = [f[y0:, x0:x1] for f in fs]
             h, w = fs[0].shape[:2]
             # The penguin and the dino keep their place from pose to pose, the rest is centred.
-            left = x0 - seen.shape[1] // 2 if animal in ("PENGUIN", "DINO") else -(w // 2)
+            left = x0 - seen.shape[1] // 2 if animal in ("PENGUIN", "CHICK", "DINO") else -(w // 2)
             poses_c.append(f"    [ANIMAL_{animal}][POSE_{pose}] = {{ {len(frames_c)}, {len(fs)}, {w}, {h}, {left} }},")
             for f in fs:
                 frames_c.append(len(blob))

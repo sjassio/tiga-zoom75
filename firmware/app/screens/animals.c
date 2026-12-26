@@ -3,6 +3,12 @@
 /* The animals and the scenery around them, all facing right. The drawings are
  * made beforehand by tools/gen_animals.py; here they are only copied. */
 
+Box animal_box(int animal, int pose, int x, int ground)
+{
+    const AnimalPose *p = &ANIMAL_POSES[animal][pose];
+    return (Box){ x + p->left, ground - p->h, p->w, p->h };
+}
+
 static void put(GfxFb *fb, int x, int y, int n, GfxColor c)
 {
     if (x < fb->clip.x0) { n -= fb->clip.x0 - x; x = fb->clip.x0; }
@@ -11,11 +17,11 @@ static void put(GfxFb *fb, int x, int y, int n, GfxColor c)
 }
 
 static Box draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground,
-                const GfxColor *one, GfxColor bg)
+                const GfxColor *one)
 {
     const AnimalPose *p = &ANIMAL_POSES[animal][pose];
     const u16 *pal = ANIMAL_PALETTE[animal];
-    Box b = { x + p->left, ground - p->h, p->w, p->h };
+    Box b = animal_box(animal, pose, x, ground);
     if (!p->frames) return b;
     const u8 *d = ANIMAL_DATA + ANIMAL_FRAMES[p->first + frame % p->frames];
     for (int y = b.y; y < ground; y++) {
@@ -27,10 +33,13 @@ static Box draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground,
             GfxColor c;
             if (op < 0x80u)      c = pal[*d++];
             else if (op < 0xC0u) { c = pal[n]; n = 1; }
-            else {                                  /* a soft edge */
-                c = blend565(one ? *one : pal[*d], bg, n, 64);
+            else {                                  /* a soft edge, over what is there */
+                c = one ? *one : pal[*d];
                 d++;
-                if (seen) put(fb, px, y, 1, c);
+                if (seen && px >= fb->clip.x0 && px < fb->clip.x1) {
+                    u16 *under = &fb->pixels[y * LCD_W + px];
+                    *under = blend565(c, *under, n, 64);
+                }
                 px++;
                 continue;
             }
@@ -43,13 +52,13 @@ static Box draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground,
 
 int animal_has(int animal, int pose) { return ANIMAL_POSES[animal][pose].frames != 0; }
 
-Box animal_draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground, GfxColor bg)
+Box animal_draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground)
 {
-    return draw(fb, animal, pose, frame, x, ground, (const GfxColor *)0, bg);
+    return draw(fb, animal, pose, frame, x, ground, (const GfxColor *)0);
 }
 
 Box animal_draw_plain(GfxFb *fb, int animal, int pose, int frame, int x, int ground,
-                      GfxColor c, GfxColor bg)
+                      GfxColor c)
 {
-    return draw(fb, animal, pose, frame, x, ground, &c, bg);
+    return draw(fb, animal, pose, frame, x, ground, &c);
 }

@@ -69,20 +69,24 @@ void draw_word(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg);      /* the 
 
 /* Animals and scenery (animals.c), in their own colours. The first PET_COUNT
  * can be chosen as the pet. */
-enum { ANIMAL_DOG, ANIMAL_CAT, ANIMAL_PENGUIN, ANIMAL_MALTESE, ANIMAL_DINO, ANIMAL_SCENE, ANIMAL_COUNT };
+enum { ANIMAL_DOG, ANIMAL_CAT, ANIMAL_PENGUIN, ANIMAL_MALTESE, ANIMAL_CHICK, ANIMAL_DINO, ANIMAL_SCENE, ANIMAL_COUNT };
 #define PET_COUNT 4
 enum { POSE_RUN, POSE_SIT, POSE_SLEEP, POSE_SLIDE, POSE_GALLOP, POSE_WALK, POSE_CANTER,
-       POSE_COUNT };                        /* slide: penguin only; gallop, walk, canter: the dogs */
-enum { POSE_HEART, POSE_CLOUD, POSE_CACTUS, POSE_FLYER };                      /* of ANIMAL_SCENE */
+       POSE_SLIP, POSE_COUNT };             /* slide: the penguins; gallop, walk, canter: the dogs;
+                                             * slip: the big penguin */
+enum { POSE_HEART, POSE_CLOUD, POSE_CACTUS, POSE_FLYER, POSE_FISH };           /* of ANIMAL_SCENE */
 #define RUN_FRAMES 6                        /* one stride, in every gait */
-enum { SIT_STILL, SIT_BLINK, SIT_LOOK };    /* frames of POSE_SIT; look: penguin only */
+enum { SIT_STILL, SIT_BLINK, SIT_LOOK };    /* frames of POSE_SIT; look: the penguins */
 enum { DINO_STILL, DINO_ROAR, DINO_HIT };   /* frames of the dino's POSE_SIT */
+enum { SLIDE_FLAT, SLIDE_SLOPE, SLIDE_DIVE, SLIDE_LEAP };   /* frames of the chick's POSE_SLIDE */
+enum { FISH_UP, FISH_FLAT, FISH_DOWN, FISH_BACK };     /* frames of POSE_FISH; back: to the left */
 typedef struct { int x, y, w, h; } Box;
 /* x = the middle, ground = the row under the feet. Returns the box to clear
  * before the next frame. The plain version is all in one colour. */
 int  animal_has(int animal, int pose);
-Box  animal_draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground, GfxColor bg);
+Box  animal_box(int animal, int pose, int x, int ground);
+Box  animal_draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground);
 Box  animal_draw_plain(GfxFb *fb, int animal, int pose, int frame, int x, int ground,
-                       GfxColor c, GfxColor bg);
+                       GfxColor c);
 
 #endif /* EXTRAS_H */

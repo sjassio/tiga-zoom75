@@ -107,10 +107,10 @@ static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     if (s_mode == M_SIT)   frame = s_step % 16u == 15u ? SIT_BLINK : SIT_STILL;
     if (s_mode == M_NAP)   { pose = POSE_SLEEP; frame = s_step & 1; }
     if (s_mode == M_PARTY) { pose = POSE_RUN; up = GfxSinQ12((s_step % 12) * 15) * 14 >> 12; }
-    Box b = animal_draw(fb, pet(), pose, frame, LCD_W / 2, GROUND_Y - up, bg);
+    Box b = animal_draw(fb, pet(), pose, frame, LCD_W / 2, GROUND_Y - up);
     if (s_mode == M_PARTY) {
-        animal_draw(fb, ANIMAL_SCENE, POSE_HEART, 0, 74, 80 - up / 2, bg);
-        animal_draw(fb, ANIMAL_SCENE, POSE_HEART, 0, 246, 70 - up / 2, bg);
+        animal_draw(fb, ANIMAL_SCENE, POSE_HEART, 0, 74, 80 - up / 2);
+        animal_draw(fb, ANIMAL_SCENE, POSE_HEART, 0, 246, 70 - up / 2);
     }
     if (s_mode == M_NAP)                  /* z, zz, zzz */
         for (int i = 0; i <= s_step % 3; i++)

@@ -61,6 +61,8 @@ the Mac app and the installer.
 | **Combo**: how long can you keep typing? | **Dino jump**, a game with one button |
 | ![Screensaver](docs/screens/saver-walk.png) | ![Screensaver](docs/screens/saver-slide.png) |
 | **Screensaver**: a penguin walks in... | ...and slides off again |
+| ![Screensaver: mountain](docs/screens/saver-mountain.png) | ![Screensaver: sea](docs/screens/saver-floe.png) |
+| It also climbs a mountain... | ...and goes for a swim |
 
 These are rendered on a Mac from the firmware's own drawing code, with sample
 numbers; on the keyboard they look the same.
@@ -133,8 +135,9 @@ numbers; on the keyboard they look the same.
   jumps. The keyboard sends that Space to your computer as well, so click somewhere
   harmless first, or use Fn+Enter, which types nothing.
 - **Screensaver**: after a minute without typing the clock makes way for a
-  penguin, until the next key or until the
-  screen goes to sleep. It does not start while a focus timer is on.
+  penguin, until the next key or until the screen goes to sleep. Six short scenes
+  take turns: a walk, a patch of ice, a mountain, a family outing, fishing, and a
+  ride on a floe. It does not start while a focus timer is on.
 - **Settings page** on the keyboard itself: colours, clock, keyboard layout, pages,
   daily goal, screen off and more.
 - **Screen on/off** with Fn+Del, like the original firmware.

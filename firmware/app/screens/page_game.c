@@ -163,7 +163,7 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 
     for (int i = 0; i < CLOUDS; i++) 
         sky[i] = animal_draw_plain(fb, ANIMAL_SCENE, POSE_CLOUD, 0, cloud_x(i) + CLOUD_W / 2,
-                                   CLOUD_Y[i] + CLOUD_H, faint, bg);
+                                   CLOUD_Y[i] + CLOUD_H, faint);
 
     /* the ground: a line, with stones and sand that run past */
     GfxFillRect(fb, 0, GROUND_Y, LCD_W, 2, dim);
@@ -180,13 +180,13 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         int fly = o->kind >= O_LOW;
         obs[i] = animal_draw(fb, ANIMAL_SCENE, fly ? POSE_FLYER : POSE_CACTUS, fly ? (int)(s_ms / 70u) : o->kind,
                              o->x16 / 16 + o->w / 2,
-                             GROUND_Y - (o->kind == O_HIGH ? FLY_HIGH : fly ? FLY_LOW : 0), bg);
+                             GROUND_Y - (o->kind == O_HIGH ? FLY_HIGH : fly ? FLY_LOW : 0));
     }
     int still = s_state != G_RUN || s_y16 > 0;
     dino = animal_draw(fb, ANIMAL_DINO, still ? POSE_SIT : POSE_RUN,
                        s_state == G_OVER ? DINO_HIT : s_state == G_READY ? DINO_STILL
                            : still ? DINO_ROAR : s_legs16 / 16 / 6,
-                       DINO_X, GROUND_Y - (s_state == G_READY ? 0 : s_y16 / 16), bg);
+                       DINO_X, GROUND_Y - (s_state == G_READY ? 0 : s_y16 / 16));
 
     /* the score blinks for a moment at every 100 */
     int blink = s_state == G_RUN && s_score >= 100u && s_score % 100u < 8u && (s_score & 2u);

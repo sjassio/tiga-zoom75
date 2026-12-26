@@ -66,10 +66,10 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 
     u32 streak = stats_streak();
     n = u2s(t, streak);
-    for (const char *p = streak == 1u ? " day" : " days"; *p; ) t[n++] = *p++;
+    for (const char *p = " day"; *p; ) t[n++] = *p++;
     t[n] = 0;
     GfxDrawText(fb, mf, x, 104, t, ink);
-    GfxDrawText(fb, sf, x, 132, "in a row", dim);
+    GfxDrawText(fb, sf, x, 132, "streak", dim);
 }
 
 static int goal_tick(u32 now)

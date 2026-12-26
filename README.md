@@ -122,7 +122,7 @@ numbers; on the keyboard they look the same.
   runs while you type, faster when you type faster,
   sits down when you stop, falls asleep after 20 seconds and jumps when you
   beat a record. The time stays on top.
-- **Combo**: every typing key adds one, a pause of 3 seconds ends it. The count
+- **Combo**: every typing key adds one, a pause of 2 seconds ends it. The count
   fills the screen, with light rays that get brighter as it grows, and a big moment
   at 25, 50, 100 and every 100 after that.
 - **Dino jump**: an endless run through the desert that gets faster and faster.

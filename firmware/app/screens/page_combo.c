@@ -1,12 +1,12 @@
 #include "extras.h"
 #include "stats.h"
 
-/* Combo: every typing key adds one, a pause of 3 seconds ends it. The count
+/* Combo: every typing key adds one, a pause of 2 seconds ends it. The count
  * fills the screen and jumps on every key, and every key turns the light rays
  * behind it a little, brighter as the combo grows. At 25, 50, 100 and every 100
  * after that a word takes over the screen. */
 
-#define COMBO_GAP_MS 3000u
+#define COMBO_GAP_MS 2000u
 #define FRAME_MS     33u
 #define WOW_MS       900u
 #define BAR_H        6

@@ -24,15 +24,29 @@ static int s_scroll;
 /* Running pace. It follows the typing speed and runs on the clock, so a slow
  * display skips frames instead of slowing the animal down. */
 #define PACE_MAX_WPM  120u
-#define PACE_EASE_MS  350u        /* how quickly the pace follows, so it does not twitch */
-static u32 s_wpm16;               /* eased typing speed, in 1/16 WPM */
+#define PACE_EASE_MS  400         /* evens out the typing speed between keys */
+#define PACE_UP       28          /* WPM a second: speeding up takes a while, so every */
+#define PACE_DOWN     45          /* gait gets its turn */
+static int s_want, s_pace;        /* evened out speed and the animal's own, in 1/1000 WPM */
 static u32 s_phase;               /* place in the stride, in 1/1024 frame */
 static u32 s_run_ms;
-static u8  s_gallop;              /* the dogs stretch out at high speed */
-#define GALLOP_ON     65u         /* WPM */
-#define GALLOP_OFF    55u
+
+/* The dogs change gait as they speed up. The others trot at every speed. */
+typedef struct { u8 pose, from, px0, px1; } Gait;   /* from = WPM; px a frame, slowest and fastest */
+static const Gait GAITS[] = {
+    { POSE_WALK,   0,  5,  7 },
+    { POSE_RUN,    22, 8,  12 },                    /* a trot */
+    { POSE_CANTER, 50, 13, 17 },
+    { POSE_GALLOP, 78, 18, 23 },
+    { 0, PACE_MAX_WPM, 0, 0 },
+};
+#define GAIT_COUNT ((int)(sizeof GAITS / sizeof GAITS[0]) - 1)
+#define GAIT_BACK 5u                                /* WPM below "from" to fall back */
+static const Gait TROT_ONLY[] = { { POSE_RUN, 0, 9, 15 }, { 0, PACE_MAX_WPM, 0, 0 } };
+static int s_gait;
 
 static int pet(void) { return g_pet < PET_COUNT ? g_pet : ANIMAL_DOG; }
+static const Gait *gait(void) { return animal_has(pet(), POSE_WALK) ? &GAITS[s_gait] : TROT_ONLY; }
 
 /* Advance the run to now. 1 when there is something new to draw. */
 static int run_step(u32 now)
@@ -41,23 +55,32 @@ static int run_step(u32 now)
     if (dt == 0u) return 0;
     if (dt > 100u) dt = 100u;
     s_run_ms = now;
-    u32 want = wpm_current();
-    if (want > PACE_MAX_WPM) want = PACE_MAX_WPM;
-    s_wpm16 = (s_wpm16 * (PACE_EASE_MS - dt) + want * 16u * dt) / PACE_EASE_MS;
+    int want = (int)wpm_current(), ms = (int)dt;
+    if (want > (int)PACE_MAX_WPM) want = (int)PACE_MAX_WPM;
+    s_want += (want * 1000 - s_want) * ms / PACE_EASE_MS;
+    int step = s_want - s_pace;
+    if (step > PACE_UP * ms)    step = PACE_UP * ms;
+    if (step < -PACE_DOWN * ms) step = -PACE_DOWN * ms;
+    s_pace += step;
 
-    /* frames a second: 4 at a crawl, 25 at 60 WPM, 46 at 120 (6 make a stride) */
-    u32 wpm = s_wpm16 / 16u, milli_fps = 4000u + s_wpm16 * 350u / 16u;
-    s_gallop = animal_has(pet(), POSE_GALLOP) && wpm >= (s_gallop ? GALLOP_OFF : GALLOP_ON);
-    /* fewer, much longer strides: otherwise the legs are a blur */
-    if (s_gallop) milli_fps = milli_fps * 7u / 10u;
+    u32 wpm = (u32)s_pace / 1000u;
+    if (s_gait + 1 < GAIT_COUNT && wpm >= GAITS[s_gait + 1].from) s_gait++;
+    else if (s_gait > 0 && wpm + GAIT_BACK < GAITS[s_gait].from) s_gait--;
+
+    /* The ground: 30 px/s at a crawl, 300 at 60 WPM, 750 at 120. The legs keep up
+     * with it: each gait takes longer strides than the one before, so they
+     * never turn into a blur. */
+    const Gait *g = gait();
+    u32 from = g[0].from, span = g[1].from - from;
+    u32 in = wpm < from ? 0u : wpm - from > span ? span : wpm - from;
+    u32 px = g->px0 + (u32)(g->px1 - g->px0) * in / span;
+    u32 speed = 30u + 3u * wpm + wpm * wpm / 40u;
     u32 was = s_phase >> 10;
-    s_phase += milli_fps * dt * 1024u / 1000000u;
+    s_phase += speed * dt * 1024u / (px * 1000u);
     u32 frames = (s_phase >> 10) - was;
     if (!frames) return 0;
     s_phase %= RUN_FRAMES << 10;
     s_step = (u8)(s_phase >> 10);
-    /* longer strides at speed: 9 pixels a frame up to 15, in a gallop 16 up to 23 */
-    u32 px = s_gallop ? 10u + wpm / 9u : 9u + wpm / 20u;
     s_scroll = (int)(((u32)s_scroll + frames * px) % 80u);
     return 1;
 }
@@ -80,7 +103,7 @@ static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     if (!full) GfxFillRect(fb, 56, BOX_Y, 208, GROUND_Y - BOX_Y, bg);
 
     int pose = POSE_SIT, frame = SIT_STILL, up = 0;
-    if (s_mode == M_RUN)   { pose = s_gallop ? POSE_GALLOP : POSE_RUN; frame = s_step; }
+    if (s_mode == M_RUN)   { pose = gait()->pose; frame = s_step; }
     if (s_mode == M_SIT)   frame = s_step % 16u == 15u ? SIT_BLINK : SIT_STILL;
     if (s_mode == M_NAP)   { pose = POSE_SLEEP; frame = s_step & 1; }
     if (s_mode == M_PARTY) { pose = POSE_RUN; up = GfxSinQ12((s_step % 12) * 15) * 14 >> 12; }
@@ -111,7 +134,7 @@ static int pet_tick(u32 now)
     if (s_mode == M_PARTY && now - s_party_ms < PARTY_MS) mode = M_PARTY;
     if (mode != s_mode) {
         s_mode = mode; s_step = 0; s_step_ms = s_run_ms = now;
-        s_wpm16 = s_phase = 0; s_gallop = 0;
+        s_want = s_pace = 0; s_phase = 0; s_gait = 0;
         return 1;
     }
     if (mode == M_RUN) return run_step(now) | again;

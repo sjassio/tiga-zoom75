@@ -25,6 +25,7 @@ int  neon_on_stats_page(void);
 /* Extra pages (extras.c). */
 int  neon_on_extra_page(void);
 void neon_extra_key(u8 code);
+void neon_extra_held(u8 code);       /* a key held down, again and again */
 void neon_extra_enter(void);         /* Fn+Enter */
 
 /* Milliseconds since the last key (meletricks.c). */
@@ -39,10 +40,12 @@ void neon_egg_hide(void);
 int  neon_on_settings_page(void);
 int  neon_settings_active(void);
 void neon_settings_enter(void);
-void neon_settings_leave(void);
+void neon_settings_leave(void);       /* one step back */
+void neon_settings_close(void);
+void neon_settings_held(u8 code);     /* an arrow held down, again and again */
 void neon_settings_move(int dir);
 void neon_settings_change(int dir);   /* +1 next choice, -1 previous */
-void neon_settings_press(void);       /* Fn+Enter: change the row, or drive the picker */
+void neon_settings_press(void);       /* Space: open or change the row, or drive the picker */
 
 /* Colour picker, open on top of the settings list. */
 int  neon_picking(void);

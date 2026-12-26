@@ -66,7 +66,8 @@ static void number(GfxFb *fb, u32 v, int up, GfxColor c, GfxColor bg)
     t[u2s(t, v)] = 0;
     GfxFb moved = *fb;                            /* the same picture, "up" rows higher */
     moved.pixels -= (up + 6) * LCD_W;
-    draw_big_text(&moved, t, c, bg);
+    if (v > 999u) draw_big_thousands(&moved, v, c, bg);
+    else          draw_big_text(&moved, t, c, bg);
 }
 
 /* A sunburst from the middle, turned by "turn" degrees. */

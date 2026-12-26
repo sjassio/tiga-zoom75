@@ -1,5 +1,6 @@
 #include "color_pick.h"
 #include "common.h"
+#include "extras.h"
 #include "gfx_shapes.h"
 
 #define COLS 13             /* twelve hues, 30 degrees apart, and greys */
@@ -221,7 +222,7 @@ static void draw_preview(GfxFb *fb, int x0, int y0, int W, const char *sample,
                          GfxColor fg, GfxColor ui)
 {
     const GfxFont *sf = &font_montserrat_14, *bf = &font_montserrat_64_bold;
-    GfxDrawText(fb, sf, x0 + 12, y0 + 8, s_background ? "Background" : "Text", ui);
+    GfxDrawText(fb, sf, x0 + 12, y0 + 8, s_background ? "Background" : "Text colour", ui);
     GfxFillRect(fb, x0 + 11, y0 + 29, 76, 30, ui);
     GfxFillRect(fb, x0 + 12, y0 + 30, 74, 28, s_value);
     GfxDrawText(fb, bf, x0 + W - 10 - GfxTextWidth(bf, sample),
@@ -244,14 +245,13 @@ void color_pick_draw(GfxFb *fb, int x0, int y0, int W, int H, const char *sample
         draw_preview(fb, x0, y0, W, sample, fg, ui);
         draw_bars(fb, x0, y0, ui, bg);
     } else {
-        GfxDrawText(fb, mf, x0 + 12, y0 + 6, s_background ? "Background" : "Text", ui);
+        GfxDrawText(fb, mf, x0 + 12, y0 + 6, s_background ? "Background" : "Text colour", ui);
         GfxDrawText(fb, mf, x0 + W - 12 - GfxTextWidth(mf, sample), y0 + 6, sample, fg);
         draw_grid(fb, x0, y0, W);
     }
 
-    const char *hint = !s_bars ? "Arrows move    Fn+Enter next    Esc back"
-                     : ok      ? "Arrows change   Fn+Enter save   Esc back"
+    const char *hint = !s_bars ? HINT_LEFT HINT_UPDOWN HINT_RIGHT " choose    Space  next    Esc  back"
+                     : ok      ? HINT_UPDOWN " choose    " HINT_SIDES " change    Space  save"
                                : "Too close to read      Esc  back";
-    GfxDrawText(fb, sf, x0 + (W - GfxTextWidth(sf, hint)) / 2,
-                y0 + H - sf->line_height - 6, hint, ui);
+    draw_hint(fb, x0, W, y0 + H - sf->line_height - 6, hint, ui);
 }

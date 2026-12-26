@@ -1,14 +1,13 @@
 #include "extras.h"
 
 /* Screensaver: after a minute without a key the clock page makes way for a
- * penguin in the snow. It waddles in, stops to look around, hops, then slides
+ * penguin. It waddles in, stops to look around, hops, then slides
  * off on its belly. Any key brings the clock back. */
 
 volatile u8 g_saver __attribute__((used)) = SAVER_PENGUIN;
 
 #define SCALE   4
 #define ICE_Y   150
-#define FLAKES  26
 #define STOP_X  116
 #define FRAME_MS 50u
 
@@ -17,9 +16,7 @@ static u8  s_act;
 static u32 s_t;                          /* frames in this act */
 static int s_x;
 static u32 s_ms;
-static struct { s16 x, y; u8 size, speed; } s_snow[FLAKES];
 
-static int rnd(int n) { return (rand() & 0x7FFF) % n; }
 static void act(int a) { s_act = (u8)a; s_t = 0; }
 
 void saver_start(void)
@@ -27,12 +24,6 @@ void saver_start(void)
     s_x = -18 * SCALE;
     act(S_WALK);
     s_ms = fr_millis();
-    for (int i = 0; i < FLAKES; i++) {
-        s_snow[i].x = (s16)rnd(LCD_W);
-        s_snow[i].y = (s16)rnd(ICE_Y - 4);
-        s_snow[i].size = (u8)(2 + rnd(2));
-        s_snow[i].speed = (u8)(1 + rnd(2));
-    }
 }
 
 int saver_tick(void)
@@ -54,29 +45,11 @@ int saver_tick(void)
 void saver_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
     static int px, py, pw, ph;           /* where the penguin was drawn */
-    static struct { s16 x, y; u8 size; } was[FLAKES];
-    GfxColor snow = blend565(ink, bg, 1, 2);
     if (full) {
         GfxFbClear(fb, bg);
-        GfxFillRect(fb, 0, ICE_Y, LCD_W, 2, snow);
+        GfxFillRect(fb, 0, ICE_Y, LCD_W, 2, blend565(ink, bg, 1, 2));
     } else {
         GfxFillRect(fb, px, py, pw, ph, bg);
-        for (int i = 0; i < FLAKES; i++)
-            GfxFillRect(fb, was[i].x, was[i].y, was[i].size, was[i].size, bg);
-    }
-
-    static u32 moved;                    /* the snow falls once per frame, not per draw */
-    int fall = moved != s_ms;
-    moved = s_ms;
-    for (int i = 0; i < FLAKES; i++) {
-        if (fall) {
-            s_snow[i].y = (s16)(s_snow[i].y + s_snow[i].speed);
-            if (s_snow[i].y + s_snow[i].size > ICE_Y) {
-                s_snow[i].y = 0; s_snow[i].x = (s16)rnd(LCD_W - 3);
-            }
-        }
-        was[i].x = s_snow[i].x; was[i].y = s_snow[i].y; was[i].size = s_snow[i].size;
-        GfxFillRect(fb, was[i].x, was[i].y, was[i].size, was[i].size, snow);
     }
 
     int pose = POSE_SIT, up = 0;

@@ -125,7 +125,7 @@ numbers; on the keyboard they look the same.
 - **Dino jump**: jump over the boulders. Fn+Enter starts it and jumps; no other key is
   used, so playing does not type on your computer.
 - **Screensaver**: after a minute without typing the clock makes way for a
-  penguin in the snow, until the next key or until the
+  penguin, until the next key or until the
   screen goes to sleep. It does not start while a focus timer is on.
 - **Settings page** on the keyboard itself: colours, time format, layout, fade
   effect and screen sleep.

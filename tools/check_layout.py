@@ -18,6 +18,7 @@ from bleak import BleakClient
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import display  # noqa: E402,F401  (puts boards.py on the path)
+import access  # noqa: E402
 from boards import LAYOUTS, is_push  # noqa: E402
 
 CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
@@ -32,6 +33,9 @@ async def main(address):
     async with BleakClient(address) as client:
         print(f"connected to {address}; reading only", flush=True)
         await asyncio.sleep(0.3)
+        refused = await access.request(client, lambda text: print(text, flush=True))
+        if refused:
+            sys.exit(f"Nothing was read: {refused}")
 
         async def read(addr, size):
             await client.write_gatt_char(

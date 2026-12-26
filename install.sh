@@ -73,7 +73,8 @@ mkdir -p "$TIGA_HOME/tools" "$TIGA_HOME/firmware" "$(dirname "$LOG")"
 cp "$SRC"/tools/*.py "$TIGA_HOME/tools/"
 rm -f "$TIGA_HOME/tools/set_text.py" "$TIGA_HOME/tools/set_reminder.py"   # tools of older versions
 cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py \
-   "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$SRC"/firmware/tools/TweakLoader/boards.py "$TIGA_HOME/tools/"
+   "$SRC"/firmware/tools/TweakLoader/thumb_asm.py "$SRC"/firmware/tools/TweakLoader/boards.py \
+   "$SRC"/firmware/tools/TweakLoader/access.py "$TIGA_HOME/tools/"
 # meletricks.elf is for the Zoom75 TIGA. The Dyna comes with two versions of its own
 # firmware, so it has two builds; the loader picks the one that fits.
 cp "$SRC/prebuilt/meletricks.elf" "$SRC/prebuilt/meletricks-zoomtkldyna.elf" \
@@ -146,8 +147,12 @@ describe() {
 # Show how far the upload is while the tool runs: it takes minutes, and the
 # keyboard keeps its original screen until the end. Stops when killed.
 progress() {
-	local now last=""
+	local now last="" asked=""
 	while :; do
+		if [ -z "$asked" ] && grep -q "^Press Fn+Enter" "$LOG"; then
+			grep "^Press Fn+Enter" "$LOG"
+			asked=1
+		fi
 		now="$(sed -n '/Uploading .text/,/Uploading .fr/s/^ *\([0-9]*%\)\.\.\..*/\1/p' "$LOG" | tail -1)"
 		if [ -n "$now" ] && [ "$now" != "$last" ]; then
 			echo "  $now"
@@ -180,6 +185,7 @@ load_board() {
 		kill "$watcher" 2>/dev/null
 		wait "$watcher" 2>/dev/null
 		if grep -q "is LIVE" "$LOG"; then
+			grep "^Load check: " "$LOG" || true
 			if [ -f "$TIGA_HOME/backup$suffix.txt" ]; then
 				sleep 3
 				tool restore.py --board "$board"
@@ -276,7 +282,11 @@ if [ "$mode" = "--check" ]; then
 		describe "${item%%/*}"
 		report="$TIGA_HOME/check-${item%%/*}.txt"
 		echo "Reading from your $title. Nothing is loaded or changed. This takes a minute or two."
+		progress &
+		watcher=$!
 		tool check_layout.py --device "${item#*/}"
+		kill "$watcher" 2>/dev/null
+		wait "$watcher" 2>/dev/null
 		cp "$LOG" "$report"
 		sed -n 's/^result /  /p' "$LOG"
 		grep -q "^complete" "$LOG" || echo "The check did not finish: $(tail -1 "$LOG")"

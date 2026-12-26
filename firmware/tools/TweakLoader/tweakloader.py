@@ -34,6 +34,7 @@ from bleak import BleakClient, BleakScanner
 from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import access
 from boards import BY_KEY, LAYOUTS, board_for_name, build_of, is_push
 from thumb_asm import asm as _thumb_asm  # replaces Keystone (no Apple Silicon wheel)
 try:
@@ -581,6 +582,11 @@ async def load_elf_to_device(
         await asyncio.sleep(0.5)
         log("Connected.")
 
+        refused = await access.request(client, log)
+        if refused:
+            log(f"Refused, nothing was written: {refused}")
+            return False
+
         if not any_device:
             for elf_path in candidates:
                 if await _layout_fits(client, _elf_build(elf_path)):
@@ -746,8 +752,17 @@ async def load_elf_to_device(
             # Confirm the hook stuck — on the SAME connection, no re-scan,
             # no reconnect.  This is what makes a load trustworthy without
             # the cost of a second bundle launch.
-            check = await _ble_read(client, tick_addr, len(patch))
+            # The new screen may take over the Bluetooth service between the
+            # question and the answer of one read, so an empty one is repeated.
+            for _ in range(5):
+                check = await _ble_read(client, tick_addr, len(patch))
+                if bytes(check[: len(patch)]) == patch:
+                    break
+                await asyncio.sleep(0.5)
             if bytes(check[: len(patch)]) == patch:
+                log("Load check: " + ("on, the next load asks on the keyboard"
+                                      if await access.active(client)
+                                      else "not available on this keyboard"))
                 if loaded_copy:
                     shutil.copyfile(elf_path, loaded_copy)
                 log("Verified: meletricks is LIVE")

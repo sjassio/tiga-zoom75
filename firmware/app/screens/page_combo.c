@@ -2,8 +2,9 @@
 #include "stats.h"
 
 /* Combo: every typing key adds one, a pause of 3 seconds ends it. The count
- * fills the screen, jumps on every key and throws confetti; at 25, 50, 100 and
- * every 100 after that a word takes over in front of a turning sunburst. */
+ * fills the screen and jumps on every key, and every key turns the light rays
+ * behind it a little, brighter as the combo grows. At 25, 50, 100 and every 100
+ * after that a word takes over the screen. */
 
 #define COMBO_GAP_MS 3000u
 #define FRAME_MS     33u
@@ -12,9 +13,6 @@
 #define BAR_Y        (LCD_H - BAR_H - 6)
 #define BAR_X        PAGE_SIDE
 #define BAR_W        (LCD_W - 2 * PAGE_SIDE)
-#define NUM_Y        18              /* the band the number moves in */
-#define NUM_H        124
-#define BITS         48              /* pieces of confetti */
 
 static const GfxColor PARTY[6] = { 0xF9A6, 0xFC80, 0xFEA0, 0x4F0A, 0x3DFF, 0xC39F };
 
@@ -22,31 +20,10 @@ static u32 s_count, s_last, s_last_ms;    /* s_last = length of the last combo *
 static u32 s_shown = 0xFFFFFFFFu, s_frame_ms;
 static u32 s_wow_ms, s_wow_at;            /* s_wow_at = the milestone; 0 = none */
 static int s_hop;                         /* px the number is off its place */
-typedef struct { s16 x, y, vx, vy; u8 size, life; GfxColor c; } Bit;   /* 1/8 px */
-static Bit s_bits[BITS];
-static struct { s16 x, y; u8 size; } s_was[BITS];
-
-static int rnd(int n) { return (rand() & 0x7FFF) % n; }
 
 static void combo_expire(u32 now)
 {
     if (s_count && now - s_last_ms >= COMBO_GAP_MS) { s_last = s_count; s_count = 0; s_wow_at = 0; }
-}
-
-static void burst(int n)
-{
-    for (int i = 0; i < BITS && n; i++) {
-        Bit *b = &s_bits[i];
-        if (b->life) continue;
-        b->x = (s16)((40 + rnd(LCD_W - 80)) * 8);
-        b->y = (s16)((60 + rnd(50)) * 8);
-        b->vx = (s16)(rnd(81) - 40);
-        b->vy = (s16)(-30 - rnd(40));
-        b->size = (u8)(3 + rnd(5));
-        b->life = 40;
-        b->c = PARTY[rnd(6)];
-        n--;
-    }
 }
 
 static int milestone(u32 n) { return n == 25u || n == 50u || (n && n % 100u == 0u); }
@@ -59,7 +36,6 @@ static void combo_typed(u32 t_ms)
     u32 b = s_count > 0xFFFFu ? 0xFFFFu : s_count;
     if (b > g_stats.combo_best) g_stats.combo_best = (u16)b;
     s_hop = s_count >= 100u ? 18 : s_count >= 25u ? 14 : 8;
-    burst(s_count >= 100u ? 7 : s_count >= 50u ? 5 : s_count >= 25u ? 3 : s_count >= 10u ? 1 : 0);
     if (milestone(s_count)) { s_wow_at = s_count; s_wow_ms = t_ms; }
 }
 
@@ -90,29 +66,32 @@ static void number(GfxFb *fb, u32 v, int up, GfxColor c, GfxColor bg)
     t[u2s(t, v)] = 0;
     GfxFb moved = *fb;                            /* the same picture, "up" rows higher */
     moved.pixels -= (up + 6) * LCD_W;
-    draw_type_rle(&moved, t, c, bg);
+    draw_big_text(&moved, t, c, bg);
 }
 
-/* Milestone: a sunburst and a word, both in this milestone's colour. */
-static void wow(GfxFb *fb, u32 el)
+/* A sunburst from the middle, turned by "turn" degrees. */
+static void rays(GfxFb *fb, int turn, GfxColor c)
 {
-    static const char *const WORD[] = { "NICE", "SUPER", "WOW", "MEGA", "INSANE", "UNREAL" };
-    u32 k = s_wow_at < 50u ? 0u : s_wow_at < 100u ? 1u : 1u + s_wow_at / 100u;
-    GfxColor c = PARTY[k % 6u], rays = blend565(0, c, 1, 4);
-    if (k > 5u) k = 2u + (k - 2u) % 4u;
-    GfxFillRect(fb, 0, 0, LCD_W, LCD_H, c);        /* clipped: a thin edge stays free */
-    int turn = (int)(el / 25u);
     for (int a = 0; a < 360; a += 36) {
         int p = (a + turn) % 360, q = (a + turn + 18) % 360;
         GfxDrawTriangle(fb, &(GfxTriangle){
             .x0 = LCD_W / 2, .y0 = LCD_H / 2,
             .x1 = LCD_W / 2 + (GfxCosQ12(p) * 200 >> 12), .y1 = LCD_H / 2 + (GfxSinQ12(p) * 200 >> 12),
             .x2 = LCD_W / 2 + (GfxCosQ12(q) * 200 >> 12), .y2 = LCD_H / 2 + (GfxSinQ12(q) * 200 >> 12),
-            .fill = 1, .color = rays });
+            .fill = 1, .color = c });
     }
-    draw_type_rle(fb, WORD[k], 0x0000, c);
-    char t[8]; t[u2s(t, s_wow_at)] = 0;
-    text_center(fb, &font_montserrat_24, 0, LCD_W, LCD_H - 32, t, 0x0000);
+}
+
+/* Milestone: a word on a bright sunburst in this milestone's colour. */
+static void wow(GfxFb *fb, u32 el)
+{
+    static const char *const WORD[] = { "NICE", "SUPER", "WOW", "MEGA", "EPIC", "HYPER" };
+    u32 k = s_wow_at < 50u ? 0u : s_wow_at < 100u ? 1u : 1u + s_wow_at / 100u;
+    GfxColor c = PARTY[k % 6u];
+    if (k > 5u) k = 2u + (k - 2u) % 4u;
+    GfxFillRect(fb, 0, 0, LCD_W, LCD_H, c);        /* clipped: a thin edge stays free */
+    rays(fb, (int)(el / 25u), blend565(0, c, 1, 4));
+    draw_word(fb, WORD[k], 0x0000, c);
 }
 
 static void combo_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
@@ -145,26 +124,13 @@ static void combo_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 
     GfxColor c = heat(s_count, ink, bg);
     if (s_shown == 0u) full = 1;                  /* the first key after a pause */
-    if (full) {
+    if (full || s_count != s_shown || s_hop != hop_shown) {
+        s_shown = s_count; hop_shown = s_hop;
         GfxFbClear(fb, bg);
-    } else {
-        for (int i = 0; i < BITS; i++)
-            if (s_was[i].size) GfxFillRect(fb, s_was[i].x, s_was[i].y, s_was[i].size, s_was[i].size, bg);
-        if (s_count != s_shown || s_hop != hop_shown) GfxFillRect(fb, 0, NUM_Y, LCD_W, NUM_H, bg);
+        int glow = s_count >= 100u ? 4 : s_count >= 50u ? 3 : s_count >= 25u ? 2 : s_count >= 10u ? 1 : 0;
+        if (glow) rays(fb, (int)(s_count * 6u % 360u), blend565(c, bg, glow, 12));
+        number(fb, s_count, s_hop, c, bg);
     }
-    s_shown = s_count; hop_shown = s_hop;
-
-    GfxClip saved = GfxFbPushClip(fb, (GfxBoundingBox){
-        PAGE_EDGE, PAGE_EDGE, LCD_W - 2 * PAGE_EDGE, BAR_Y - PAGE_EDGE });
-    for (int i = 0; i < BITS; i++) {
-        Bit *b = &s_bits[i];
-        s_was[i].size = b->life ? b->size : 0;
-        if (!b->life) continue;
-        s_was[i].x = (s16)(b->x / 8); s_was[i].y = (s16)(b->y / 8);
-        GfxFillRect(fb, s_was[i].x, s_was[i].y, b->size, b->size, b->c);
-    }
-    GfxFbPopClip(fb, saved);
-    number(fb, s_count, s_hop, c, bg);            /* in front, so it stays readable */
 
     /* time left before the combo ends */
     u32 el = now - s_last_ms;
@@ -176,21 +142,10 @@ static void combo_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 static int combo_tick(u32 now)
 {
     combo_expire(now);
-    if (!s_count) {
-        for (int i = 0; i < BITS; i++) s_bits[i].life = 0;
-        return s_shown != 0u;
-    }
+    if (!s_count) return s_shown != 0u;
     if (now - s_frame_ms < FRAME_MS) return 0;
     s_frame_ms = now;
-    if (s_count == s_shown) s_hop = s_hop * 2 / 3;       /* fall back into place */
-    for (int i = 0; i < BITS; i++) {
-        Bit *b = &s_bits[i];
-        if (!b->life) continue;
-        b->x = (s16)(b->x + b->vx); b->y = (s16)(b->y + b->vy);
-        b->vy = (s16)(b->vy + 5);
-        b->life--;
-        if (b->y > LCD_H * 8 || b->x < 0 || b->x > LCD_W * 8) b->life = 0;
-    }
+    if (s_count == s_shown) s_hop /= 3;       /* fall back into place */
     return 1;
 }
 

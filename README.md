@@ -121,8 +121,8 @@ numbers; on the keyboard they look the same.
   sits down when you stop, falls asleep after 20 seconds and jumps when you
   beat a record. The time stays on top.
 - **Combo**: every typing key adds one, a pause of 3 seconds ends it. The count
-  fills the screen, with more colour and confetti as it grows, and a big moment at
-  25, 50, 100 and every 100 after that.
+  fills the screen, with light rays that get brighter as it grows, and a big moment
+  at 25, 50, 100 and every 100 after that.
 - **Dino jump**: an endless run through the desert that gets faster and faster.
   Jump over the cacti; day and night change places every 500 points. Fn+Enter starts it and jumps; no other key is
   used, so playing does not type on your computer.
@@ -456,6 +456,7 @@ arm-none-eabi-objcopy --strip-debug build/zoomtkldyna2/meletricks.elf ../prebuil
 The custom screen is `firmware/app/screens/screen_neon.c`. The big typing
 glyphs are pre-rendered on the Mac (the display is far too slow to scale fonts)
 by `tools/gen_type_rle.py`, which writes `firmware/app/screens/type_rle.c`.
+`tools/gen_word_rle.py` scales those down for the words on the combo screen, and
 `tools/gen_clock_bold.py` makes the bold clock digits.
 
 The daily goal, pet, combo and game each have their own file,

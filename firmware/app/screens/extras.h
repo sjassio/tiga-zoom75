@@ -46,7 +46,8 @@ int  big_num(GfxFb *fb, int x, int y, u32 v, GfxColor c);
 void text_center(GfxFb *fb, const GfxFont *f, int x0, int W, int y,
                  const char *t, GfxColor c);
 void sample_time(char *b);                  /* HH:MM in the chosen format */
-void draw_type_rle(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg);
+void draw_big_text(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg);  /* digits, as one typed key */
+void draw_word(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg);      /* the same font, for words */
 
 /* Pixel animals (animals.c). The first PET_COUNT can be chosen as the pet. */
 enum { ANIMAL_DOG, ANIMAL_CAT, ANIMAL_PENGUIN, ANIMAL_DINO, ANIMAL_COUNT };

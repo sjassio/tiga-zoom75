@@ -94,15 +94,11 @@ static int rle_extent(const TypeRleSet *set, const char *s, int *lo)
 
 #define TYPE_PAIR_GAP 44        /* px between a symbol key's two legends */
 
-void draw_type_rle(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
+static void draw_rle(GfxFb *fb, const TypeRleSet *set, const char *s, int pair,
+                     GfxColor fg, GfxColor bg)
 {
     if ((int)fb->width != LCD_W || (int)fb->height < LCD_H) return;
 
-    /* one key = big set; any label (2+ chars) = label set, so every label is
-     * the same height. "a b" is a symbol key's two legends: both from the big
-     * set, a fixed gap apart. */
-    int pair = (s[1] == ' ' && s[2] && !s[3]);
-    const TypeRleSet *set = (s[1] && !pair) ? &type_rle_small : &type_rle_big;
     int lo = 0, wd, pair_step = 0;
     char pbuf[3];
     if (pair) {
@@ -159,6 +155,25 @@ void draw_type_rle(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
         }
         pen += pair ? pair_step : g->adv;
     }
+}
+
+static void draw_type_rle(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
+{
+    /* one key = big set; any label (2+ chars) = label set, so every label is
+     * the same height. "a b" is a symbol key's two legends: both from the big
+     * set, a fixed gap apart. */
+    int pair = (s[1] == ' ' && s[2] && !s[3]);
+    draw_rle(fb, (s[1] && !pair) ? &type_rle_small : &type_rle_big, s, pair, fg, bg);
+}
+
+void draw_big_text(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
+{
+    draw_rle(fb, &type_rle_big, s, 0, fg, bg);
+}
+
+void draw_word(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
+{
+    draw_rle(fb, &type_rle_word, s, 0, fg, bg);
 }
 
 /* Pages of the clock screen, in Fn+PgUp order. The extra pages (extras.c) come

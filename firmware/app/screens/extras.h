@@ -49,13 +49,20 @@ void sample_time(char *b);                  /* HH:MM in the chosen format */
 void draw_big_text(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg);  /* digits, as one typed key */
 void draw_word(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg);      /* the same font, for words */
 
-/* Pixel animals (animals.c). The first PET_COUNT can be chosen as the pet. */
-enum { ANIMAL_DOG, ANIMAL_CAT, ANIMAL_PENGUIN, ANIMAL_DINO, ANIMAL_COUNT };
-#define PET_COUNT 3
-enum { POSE_RUN1, POSE_RUN2, POSE_SIT, POSE_SLEEP, POSE_SLIDE, POSE_COUNT };  /* slide: penguin only */
-int  animal_width(int animal, int pose);    /* in animal pixels */
-int  animal_height(int animal, int pose);
-void animal_draw(GfxFb *fb, int animal, int pose, int x, int y, int scale,
-                 GfxColor ink, GfxColor bg);
+/* Animals and scenery (animals.c), in their own colours. The first PET_COUNT
+ * can be chosen as the pet. */
+enum { ANIMAL_DOG, ANIMAL_CAT, ANIMAL_PENGUIN, ANIMAL_MALTESE, ANIMAL_DINO, ANIMAL_SCENE, ANIMAL_COUNT };
+#define PET_COUNT 4
+enum { POSE_RUN, POSE_SIT, POSE_SLEEP, POSE_SLIDE, POSE_COUNT };     /* slide: penguin only */
+enum { POSE_HEART, POSE_CLOUD, POSE_CACTUS };                        /* of ANIMAL_SCENE */
+#define RUN_FRAMES 6                        /* one stride */
+enum { SIT_STILL, SIT_BLINK, SIT_LOOK };    /* frames of POSE_SIT; look: penguin only */
+enum { DINO_STILL, DINO_ROAR, DINO_HIT };   /* frames of the dino's POSE_SIT */
+typedef struct { int x, y, w, h; } Box;
+/* x = the middle, ground = the row under the feet. Returns the box to clear
+ * before the next frame. The plain version is all in one colour. */
+Box  animal_draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground, GfxColor bg);
+Box  animal_draw_plain(GfxFb *fb, int animal, int pose, int frame, int x, int ground,
+                       GfxColor c, GfxColor bg);
 
 #endif /* EXTRAS_H */

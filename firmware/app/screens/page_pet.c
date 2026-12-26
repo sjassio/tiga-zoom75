@@ -23,14 +23,6 @@ static int s_scroll;
 
 static void pet_typed(u32 t_ms) { s_last_ms = t_ms; s_typed = 1; }
 
-static void heart(GfxFb *fb, int x, int y, int s, GfxColor c)
-{
-    static const u8 ROW[6] = { 0x36, 0x7F, 0x7F, 0x3E, 0x1C, 0x08 };
-    for (int r = 0; r < 6; r++)
-        for (int b = 0; b < 7; b++)
-            if (ROW[r] >> b & 1) GfxFillRect(fb, x + b * s, y + r * s, s, s, c);
-}
-
 static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
     GfxColor dim = blend565(ink, bg, 1, 2);
@@ -44,23 +36,22 @@ static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         char t[6]; sample_time(t);
         text_center(fb, &font_montserrat_24, 0, LCD_W, 8, t, ink);
     }
-    if (!full) GfxFillRect(fb, 60, BOX_Y, 200, GROUND_Y - BOX_Y, bg);
+    if (!full) GfxFillRect(fb, 56, BOX_Y, 208, GROUND_Y - BOX_Y, bg);
 
     int pet = g_pet < PET_COUNT ? g_pet : ANIMAL_DOG;
-    int scale = pet == ANIMAL_PENGUIN ? 4 : 5;        /* it stands upright */
-    int pose = POSE_SIT, up = 0;
-    if (s_mode == M_RUN)   pose = s_step & 1 ? POSE_RUN2 : POSE_RUN1;
-    if (s_mode == M_NAP)   pose = POSE_SLEEP;
-    if (s_mode == M_PARTY) { pose = POSE_RUN1; up = GfxSinQ12((s_step % 12) * 15) * 18 >> 12; }
-    int w = animal_width(pet, pose) * scale, h = animal_height(pet, pose) * scale;
-    animal_draw(fb, pet, pose, (LCD_W - w) / 2, GROUND_Y - h - up, scale, ink, bg);
+    int pose = POSE_SIT, frame = SIT_STILL, up = 0;
+    if (s_mode == M_RUN)   { pose = POSE_RUN; frame = s_step % RUN_FRAMES; }
+    if (s_mode == M_SIT)   frame = s_step % 16u == 15u ? SIT_BLINK : SIT_STILL;
+    if (s_mode == M_NAP)   { pose = POSE_SLEEP; frame = s_step & 1; }
+    if (s_mode == M_PARTY) { pose = POSE_RUN; up = GfxSinQ12((s_step % 12) * 15) * 14 >> 12; }
+    Box b = animal_draw(fb, pet, pose, frame, LCD_W / 2, GROUND_Y - up, bg);
     if (s_mode == M_PARTY) {
-        heart(fb, 66, 76 - up / 2, 3, ink);
-        heart(fb, 236, 62 - up / 2, 3, ink);
+        animal_draw(fb, ANIMAL_SCENE, POSE_HEART, 0, 74, 80 - up / 2, bg);
+        animal_draw(fb, ANIMAL_SCENE, POSE_HEART, 0, 246, 70 - up / 2, bg);
     }
     if (s_mode == M_NAP)                  /* z, zz, zzz */
         for (int i = 0; i <= s_step % 3; i++)
-            GfxDrawText(fb, &font_montserrat_14, (LCD_W + w) / 2 - 4 + i * 12, GROUND_Y - h - 8 - i * 11, "z", dim);
+            GfxDrawText(fb, &font_montserrat_14, b.x + b.w - 8 + i * 12, b.y - 6 - i * 8, "z", dim);
 
     /* the ground, with gaps that run past */
     GfxFillRect(fb, 0, GROUND_Y, LCD_W, 2, dim);
@@ -84,14 +75,15 @@ static int pet_tick(u32 now)
     if (mode == M_RUN) {
         u32 wpm = wpm_current();
         if (wpm > 120u) wpm = 120u;
-        step = 240u - wpm * 3u / 2u;      /* 240 ms a stride down to 60 */
+        step = 150u - wpm * 11u / 12u;    /* 150 ms a frame down to 40 */
     } else if (mode == M_PARTY) step = 60u;
     else if (mode == M_NAP) step = 1000u;
+    else if (mode == M_SIT) step = 200u;
     else return again;
     if (now - s_step_ms < step) return again;
     s_step_ms = now;
     s_step++;
-    if (mode == M_RUN) s_scroll = (s_scroll + 14) % 80;
+    if (mode == M_RUN) s_scroll = (s_scroll + 9) % 80;    /* as fast as the paws */
     return 1;
 }
 

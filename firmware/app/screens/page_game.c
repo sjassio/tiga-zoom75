@@ -4,14 +4,13 @@
 /* Dino jump: an endless run through the desert, faster and faster. Fn+Enter
  * starts and jumps, everything else goes by itself. Only Fn+Enter is used, because ordinary keys would also type on the computer. */
 
-#define SCALE     2
 #define GROUND_Y  140
-#define DINO_X    30
-#define DINO_W    (24 * SCALE)
-#define DINO_H    (20 * SCALE)
+#define DINO_X    60              /* its middle; the tail and the head do not count for a hit */
+#define DINO_HALF 12
 #define JUMP_V    400             /* px/s: about 60 px high, 0.6 s in the air */
 #define GRAVITY   1333            /* px/s^2 */
 #define N_OBS     3
+#define GROUND_LOOP 2080          /* px; both the sand (160) and a stride (52) fit in it */
 
 enum { G_READY, G_RUN, G_OVER };
 typedef struct { int x16, w, h, kind; } Obstacle; /* x in 1/16 px */
@@ -60,8 +59,7 @@ static int hit(void)
     int bottom = s_y16 / 16;
     for (int i = 0; i < N_OBS; i++) {
         int x = s_obs[i].x16 / 16;
-        /* a little forgiving: the tail and the nose do not count */
-        if (x < DINO_X + DINO_W - 12 && x + s_obs[i].w > DINO_X + 12 && bottom < s_obs[i].h - 3)
+        if (x < DINO_X + DINO_HALF && x + s_obs[i].w > DINO_X - DINO_HALF && bottom < s_obs[i].h - 3)
             return 1;
     }
     return 0;
@@ -78,7 +76,7 @@ static void step(int ms)
         s_v -= GRAVITY * ms / 1000;
         if (s_y16 <= 0) { s_y16 = 0; s_v = 0; }
     }
-    s_way16 = (s_way16 + speed() * ms * 16 / 1000) % (160 * 16);
+    s_way16 = (s_way16 + speed() * ms * 16 / 1000) % (GROUND_LOOP * 16);
     int far = 0;
     for (int i = 0; i < N_OBS; i++) {
         s_obs[i].x16 -= speed() * ms * 16 / 1000;
@@ -106,40 +104,13 @@ static int game_tick(u32 now)
     return 1;
 }
 
-/* One cactus: a stem with an arm on either side. */
-static void cactus(GfxFb *fb, int x, int w, int h, GfxColor c)
-{
-    int y = GROUND_Y - h, m = x + w / 2;
-    GfxFillRect(fb, m - 2, y, 4, 2, c);
-    GfxFillRect(fb, m - 3, y + 2, 6, h - 2, c);
-    GfxFillRect(fb, x, y + h / 3, 3, h / 3, c);                 /* left arm */
-    GfxFillRect(fb, x, y + h * 2 / 3 - 3, w / 2, 3, c);
-    GfxFillRect(fb, x + w - 3, y + h / 5, 3, h / 3, c);         /* right arm, higher */
-    GfxFillRect(fb, m, y + h / 5 + h / 3 - 3, w / 2, 3, c);
-}
-
-static void obstacle(GfxFb *fb, const Obstacle *o, GfxColor c)
-{
-    int x = o->x16 / 16;
-    if (o->kind < 2) { cactus(fb, x, o->w, o->h, c); return; }
-    cactus(fb, x, 13, o->h, c);
-    cactus(fb, x + 14, 13, o->h - 4, c);
-}
-
 #define CLOUDS 3
-#define CLOUD_W 40
-#define CLOUD_H 11
+#define CLOUD_W 44
+#define CLOUD_H 16
 static int cloud_x(int i)             /* slowly to the left, round and round */
 {
     int span = LCD_W + CLOUD_W + 20;
     return (int)((u32)(i * 127 + span * 64) - s_ms / 60u) % span - CLOUD_W;
-}
-
-static void cloud(GfxFb *fb, int x, int y, GfxColor c)
-{
-    GfxFillRect(fb, x, y + 8, CLOUD_W, 3, c);
-    GfxFillRect(fb, x + 6, y + 4, 26, 4, c);
-    GfxFillRect(fb, x + 12, y, 12, 4, c);
 }
 
 static int digits(char *b, u32 v)     /* 00054 */
@@ -150,14 +121,15 @@ static int digits(char *b, u32 v)     /* 00054 */
     return 5;
 }
 
+static void clear(GfxFb *fb, const Box *b, GfxColor bg) { GfxFillRect(fb, b->x, b->y, b->w, b->h, bg); }
+
 static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
     static const u8 CLOUD_Y[CLOUDS] = { 34, 58, 44 };
     const GfxFont *sf = &font_montserrat_14, *mf = &font_montserrat_24;
     static u32 score_shown;
     static u8 night_shown;
-    static int dino_y;                           /* where things were drawn last */
-    static int ox[N_OBS], ow[N_OBS], oh[N_OBS], cx[CLOUDS];
+    static Box dino, obs[N_OBS], sky[CLOUDS];    /* where things were drawn last */
     char t[24];
 
     /* day and night change places every 500 points */
@@ -171,15 +143,15 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         GfxFbClear(fb, bg);
         score_shown = 0xFFFFFFFFu;
     } else {
-        GfxFillRect(fb, DINO_X, dino_y, DINO_W, DINO_H, bg);
-        for (int i = 0; i < N_OBS; i++)
-            GfxFillRect(fb, ox[i], GROUND_Y - oh[i], ow[i], oh[i], bg);
-        for (int i = 0; i < CLOUDS; i++)
-            GfxFillRect(fb, cx[i], CLOUD_Y[i], CLOUD_W, CLOUD_H, bg);
+        clear(fb, &dino, bg);
+        for (int i = 0; i < N_OBS; i++) clear(fb, &obs[i], bg);
+        for (int i = 0; i < CLOUDS; i++) clear(fb, &sky[i], bg);
         GfxFillRect(fb, 0, GROUND_Y, LCD_W, 9, bg);
     }
 
-    for (int i = 0; i < CLOUDS; i++) { cx[i] = cloud_x(i); cloud(fb, cx[i], CLOUD_Y[i], faint); }
+    for (int i = 0; i < CLOUDS; i++) 
+        sky[i] = animal_draw_plain(fb, ANIMAL_SCENE, POSE_CLOUD, 0, cloud_x(i) + CLOUD_W / 2,
+                                   CLOUD_Y[i] + CLOUD_H, faint, bg);
 
     /* the ground: a line, with stones and sand that run past */
     GfxFillRect(fb, 0, GROUND_Y, LCD_W, 2, dim);
@@ -191,13 +163,14 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         for (int x = SAND[i][0] - s_way16 / 16 % 160; x < LCD_W; x += 160)
             GfxFillRect(fb, x, GROUND_Y + SAND[i][1], SAND[i][2], 2, dim);
 
-    for (int i = 0; i < N_OBS; i++) {
-        ox[i] = s_obs[i].x16 / 16; ow[i] = s_obs[i].w; oh[i] = s_obs[i].h;
-        if (s_state != G_READY) obstacle(fb, &s_obs[i], ink);
-    }
-    int pose = s_state == G_READY || s_y16 > 0 || (s_ms / 90u & 1u) ? POSE_RUN1 : POSE_RUN2;
-    dino_y = GROUND_Y - DINO_H - (s_state == G_READY ? 0 : s_y16 / 16);
-    animal_draw(fb, ANIMAL_DINO, pose, DINO_X, dino_y, SCALE, ink, bg);
+    for (int i = 0; i < N_OBS && s_state != G_READY; i++)
+        obs[i] = animal_draw(fb, ANIMAL_SCENE, POSE_CACTUS, s_obs[i].kind,
+                             s_obs[i].x16 / 16 + s_obs[i].w / 2, GROUND_Y, bg);
+    int still = s_state != G_RUN || s_y16 > 0;
+    dino = animal_draw(fb, ANIMAL_DINO, still ? POSE_SIT : POSE_RUN,
+                       s_state == G_OVER ? DINO_HIT : s_state == G_READY ? DINO_STILL
+                           : still ? DINO_ROAR : s_way16 / 16 * 3 / 26,    /* as fast as the ground */
+                       DINO_X, GROUND_Y - (s_state == G_READY ? 0 : s_y16 / 16), bg);
 
     /* the score blinks for a moment at every 100 */
     int blink = s_state == G_RUN && s_score >= 100u && s_score % 100u < 8u && (s_score & 2u);
@@ -214,7 +187,7 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         if (!blink) GfxDrawText(fb, sf, sx, 6, t, ink);
     }
     if (!full || s_state == G_RUN) return;
-    if (s_state == G_OVER) text_center(fb, mf, 0, LCD_W, 54, "GAME OVER", ink);
+    if (s_state == G_OVER) text_center(fb, mf, 0, LCD_W, 26, "GAME OVER", ink);
     text_center(fb, sf, 0, LCD_W, LCD_H - sf->line_height - 4,
                 s_state == G_OVER ? "Fn+Enter  again" : "Fn+Enter  start, then jump", dim);
 }

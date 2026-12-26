@@ -18,7 +18,7 @@ with animations and pictures. This replaces it with a screen that is actually
   counts key presses only, never which keys: no keylogger.
 - 🔠 **CAPS, FN and connection indicators** (Bluetooth 1-3, 2.4 GHz, cable), and a big
   clean **clock** synced to your Mac.
-- 🐕 **Something fun, one page each**: a dog, cat or penguin that runs while you
+- 🐕 **Something fun, one page each**: a dog, cat, penguin or Maltese that runs while you
   type, a combo counter, a dinosaur jumping game, a daily goal with a streak, and
   a penguin screensaver.
 - ⚙️ **Set everything on the keyboard itself**: colours, layout, time format,
@@ -117,7 +117,8 @@ numbers; on the keyboard they look the same.
   under 500 keys are left out; 5.000 until there is one), or a number you choose in
   the settings.
   A Saturday or Sunday without typing does not break the streak.
-- **Typing pet**: a dog, cat or penguin (choose in the settings) that runs while you type, faster when you type faster,
+- **Typing pet**: a dog, cat, penguin or Maltese (choose in the settings) that
+  runs while you type, faster when you type faster,
   sits down when you stop, falls asleep after 20 seconds and jumps when you
   beat a record. The time stays on top.
 - **Combo**: every typing key adds one, a pause of 3 seconds ends it. The count
@@ -238,7 +239,7 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 | **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
 | **Avg WPM** | 1 hour, 24 hours (the window of the average WPM on the stats page) |
 | **Daily Goal** | Average (of your past days), or 1.000 to 30.000 keys |
-| **Pet** | Dog, Cat, Penguin |
+| **Pet** | Dog, Cat, Penguin, Maltese |
 | **Screensaver** | Penguin, Off |
 
 Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
@@ -462,7 +463,8 @@ by `tools/gen_type_rle.py`, which writes `firmware/app/screens/type_rle.c`.
 The daily goal, pet, combo and game each have their own file,
 `firmware/app/screens/page_*.c`, and one line in `extras.c`. To remove one, delete
 that line and the file (and its name in `extras.h`). To add one, do the reverse.
-The screensaver is `saver.c`.
+The screensaver is `saver.c`. The animals are drawn by `tools/gen_animals.py`, which
+writes `animal_art.c`; give it a second file name to get a picture of all of them.
 
 See [firmware/README.md](firmware/README.md) for how meletricks works.
 

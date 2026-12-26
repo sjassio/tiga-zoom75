@@ -367,7 +367,7 @@ static const char *set_value(int row)
     };
     static const char *const DUR[]    = { "Short", "Normal", "Long", "Off" };
     static const char *const SLEEP[]  = { "Off", "1 min", "2 min", "5 min", "10 min" };
-    static const char *const PET[]    = { "Dog", "Cat", "Penguin" };
+    static const char *const PET[]    = { "Dog", "Cat", "Penguin", "Maltese" };
     static char goal[12];
     int i;
     switch (row) {

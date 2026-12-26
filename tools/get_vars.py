@@ -25,7 +25,7 @@ VARS = {"g_kbd_layout": "B", "g_clock_fg": "H", "g_clock_bg": "H", "g_clock_12h"
         "g_wpm_avg_hours": "B", "g_saver": "B", "g_pet": "B"}
 OPTIONAL = {"g_wpm_avg_hours", "g_saver", "g_pet"}   # not in older builds
 LIMIT = {"g_kbd_layout": 4, "g_clock_12h": 1, "g_sleep_idx": 4, "g_type_hold_ms": 5000,
-         "g_focus_min": 90, "g_type_echo": 2, "g_wpm_avg_hours": 24, "g_saver": 1, "g_pet": 2}
+         "g_focus_min": 90, "g_type_echo": 2, "g_wpm_avg_hours": 24, "g_saver": 1, "g_pet": 3}
 
 
 async def main(board):

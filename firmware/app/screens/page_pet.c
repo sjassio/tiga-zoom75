@@ -21,6 +21,38 @@ static u8  s_typed;               /* s_last_ms is valid */
 static u32 s_last_ms, s_step_ms, s_party_ms;
 static int s_scroll;
 
+/* Running pace. It follows the typing speed and runs on the clock, so a slow
+ * display skips frames instead of slowing the animal down. */
+#define PACE_MAX_WPM  120u
+#define PACE_EASE_MS  350u        /* how quickly the pace follows, so it does not twitch */
+static u32 s_wpm16;               /* eased typing speed, in 1/16 WPM */
+static u32 s_phase;               /* place in the stride, in 1/1024 frame */
+static u32 s_run_ms;
+
+/* Advance the run to now. 1 when there is something new to draw. */
+static int run_step(u32 now)
+{
+    u32 dt = now - s_run_ms;
+    if (dt == 0u) return 0;
+    if (dt > 100u) dt = 100u;
+    s_run_ms = now;
+    u32 want = wpm_current();
+    if (want > PACE_MAX_WPM) want = PACE_MAX_WPM;
+    s_wpm16 = (s_wpm16 * (PACE_EASE_MS - dt) + want * 16u * dt) / PACE_EASE_MS;
+
+    /* frames a second: 4 at a crawl, 25 at 60 WPM, 46 at 120 (6 make a stride) */
+    u32 milli_fps = 4000u + s_wpm16 * 350u / 16u;
+    u32 was = s_phase >> 10;
+    s_phase += milli_fps * dt * 1024u / 1000000u;
+    u32 frames = (s_phase >> 10) - was;
+    if (!frames) return 0;
+    s_phase %= RUN_FRAMES << 10;
+    s_step = (u8)(s_phase >> 10);
+    /* longer strides at speed: 9 pixels a frame, up to 15 */
+    s_scroll = (int)(((u32)s_scroll + frames * (9u + s_wpm16 / 16u / 20u)) % 80u);
+    return 1;
+}
+
 static void pet_typed(u32 t_ms) { s_last_ms = t_ms; s_typed = 1; }
 
 static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
@@ -40,7 +72,7 @@ static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 
     int pet = g_pet < PET_COUNT ? g_pet : ANIMAL_DOG;
     int pose = POSE_SIT, frame = SIT_STILL, up = 0;
-    if (s_mode == M_RUN)   { pose = POSE_RUN; frame = s_step % RUN_FRAMES; }
+    if (s_mode == M_RUN)   { pose = POSE_RUN; frame = s_step; }
     if (s_mode == M_SIT)   frame = s_step % 16u == 15u ? SIT_BLINK : SIT_STILL;
     if (s_mode == M_NAP)   { pose = POSE_SLEEP; frame = s_step & 1; }
     if (s_mode == M_PARTY) { pose = POSE_RUN; up = GfxSinQ12((s_step % 12) * 15) * 14 >> 12; }
@@ -69,21 +101,21 @@ static int pet_tick(u32 now)
     u32 idle = now - s_last_ms;
     u8 mode = !s_typed || idle >= NAP_MS ? M_NAP : idle >= SIT_MS ? M_SIT : M_RUN;
     if (s_mode == M_PARTY && now - s_party_ms < PARTY_MS) mode = M_PARTY;
-    if (mode != s_mode) { s_mode = mode; s_step = 0; s_step_ms = now; return 1; }
+    if (mode != s_mode) {
+        s_mode = mode; s_step = 0; s_step_ms = s_run_ms = now;
+        s_wpm16 = s_phase = 0;
+        return 1;
+    }
+    if (mode == M_RUN) return run_step(now) | again;
 
     u32 step;
-    if (mode == M_RUN) {
-        u32 wpm = wpm_current();
-        if (wpm > 120u) wpm = 120u;
-        step = 150u - wpm * 11u / 12u;    /* 150 ms a frame down to 40 */
-    } else if (mode == M_PARTY) step = 60u;
+    if (mode == M_PARTY) step = 60u;
     else if (mode == M_NAP) step = 1000u;
     else if (mode == M_SIT) step = 200u;
     else return again;
     if (now - s_step_ms < step) return again;
     s_step_ms = now;
     s_step++;
-    if (mode == M_RUN) s_scroll = (s_scroll + 9) % 80;    /* as fast as the paws */
     return 1;
 }
 

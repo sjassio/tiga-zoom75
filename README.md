@@ -127,8 +127,9 @@ numbers; on the keyboard they look the same.
   at 25, 50, 100 and every 100 after that.
 - **Dino jump**: an endless run through the desert that gets faster and faster.
   Jump over the cacti. From 250 points on there are flying reptiles too: jump over
-  the low ones and run under the high ones. Day and night change places every 500 points. Fn+Enter starts it and jumps; no other key is
-  used, so playing does not type on your computer.
+  the low ones and run under the high ones. Day and night change places every 500 points. Space starts it and
+  jumps. The keyboard sends that Space to your computer as well, so click somewhere
+  harmless first, or use Fn+Enter, which types nothing.
 - **Screensaver**: after a minute without typing the clock makes way for a
   penguin, until the next key or until the
   screen goes to sleep. It does not start while a focus timer is on.
@@ -224,7 +225,7 @@ arrows on the focus page) are never echoed.
 | **←** / **→** on the focus page | Choose the timer length (while it is not running) |
 | **Fn+Enter** on the focus page | Start, pause, resume; dismiss "Time for a break" |
 | **Esc** on the focus page | Stop and reset the timer |
-| **Fn+Enter** on the Dino jump page | Start, jump |
+| **Space** or **Fn+Enter** on the Dino jump page | Start, jump |
 | **Fn+Enter** | On the settings page: open the list. In the list: change the selected setting |
 | **Fn+PgUp** / **Fn+PgDn** in the list | Move the selection down / up |
 | **↓** or **→** on the settings page | Open the list |

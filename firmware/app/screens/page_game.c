@@ -1,8 +1,9 @@
 #include "extras.h"
 #include "stats.h"
 
-/* Dino jump: an endless run through the desert, faster and faster. Fn+Enter
- * starts and jumps, everything else goes by itself. Only Fn+Enter is used, because ordinary keys would also type on the computer. */
+/* Dino jump: an endless run through the desert, faster and faster. Space (or
+ * Fn+Enter) starts and jumps, everything else goes by itself. The keyboard also
+ * sends Space to the computer; Fn+Enter it does not. */
 
 #define GROUND_Y  140
 #define DINO_X    48              /* its middle; the tail and the head do not count for a hit */
@@ -60,6 +61,8 @@ static void game_enter(void)
     for (int i = 0; i < N_OBS; i++) { place(&s_obs[i], x); x = s_obs[i].x16; }
     s_repaint = 1;
 }
+
+static void game_key(u8 code) { if (code == 0x2Cu) game_enter(); }     /* Space */
 
 static int hit(void)
 {
@@ -201,7 +204,7 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     if (!full || s_state == G_RUN) return;
     if (s_state == G_OVER) text_center(fb, mf, 0, LCD_W, 26, "GAME OVER", ink);
     text_center(fb, sf, 0, LCD_W, LCD_H - sf->line_height - 4,
-                s_state == G_OVER ? "Fn+Enter  again" : "Fn+Enter  start, then jump", dim);
+                s_state == G_OVER ? "Space  again" : "Space  start, then jump", dim);
 }
 
-const ExtraPage page_game = { .draw = game_draw, .tick = game_tick, .enter = game_enter };
+const ExtraPage page_game = { .draw = game_draw, .tick = game_tick, .key = game_key, .enter = game_enter };

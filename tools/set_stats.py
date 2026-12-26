@@ -10,46 +10,28 @@ over to a new day, so an old block is safe to restore.
 """
 import asyncio
 import os
-import struct
 import sys
 
 from bleak import BleakClient
-from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from display import find_display, take_board_arg  # noqa: E402
-from tiga_paths import loaded_elf  # noqa: E402
-
-CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
-STATS_MIN = 72           # sizeof(stats_t) before the average WPM was added
-STATS_MAGIC = 0x53544154
-
-
-def write_cmd(addr, data):
-    n = len(data)
-    return b"\x07" + struct.pack("H", n + 6) + struct.pack("I", addr) + struct.pack("H", n) + data
+from live import is_stats, redraw, require_running, stats_writes, symbols, write  # noqa: E402
 
 
 async def main(blob, board):
-    if len(blob) < STATS_MIN or struct.unpack_from("<I", blob)[0] != STATS_MAGIC:
+    if not is_stats(blob):
         sys.exit("not a statistics block")
     device, board = await find_display(board)
-    with open(loaded_elf(board), "rb") as f:
-        found = {s.name: s for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
-                 if s.name in ("g_stats", "s_last_drawn")}
-    if "g_stats" not in found:
+    syms = symbols(board)
+    if "g_stats" not in syms:
         sys.exit("this build has no statistics")
-    syms = {n: s["st_value"] for n, s in found.items()}
-    # Fields are only ever added at the end of stats_t: an older, shorter block
-    # leaves the new fields at 0 ("no data"), a newer, longer one is cut.
-    size = min(len(blob), found["g_stats"]["st_size"] or STATS_MIN)
-    blob = blob[:size]
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
-        for off in range(0, size, 24):
-            await client.write_gatt_char(CHAR_W, write_cmd(syms["g_stats"] + off, blob[off:off + 24]))
-        if "s_last_drawn" in syms:
-            await client.write_gatt_char(CHAR_W, write_cmd(syms["s_last_drawn"], b"\x00" * 4))
+        await require_running(client, syms)
+        for addr, data in stats_writes(blob, syms):
+            await write(client, addr, data)
+        await redraw(client, syms)
     print("set stats")
 
 

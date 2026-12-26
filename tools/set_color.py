@@ -22,52 +22,32 @@ import struct
 import sys
 
 from bleak import BleakClient
-from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from display import find_display, take_board_arg  # noqa: E402
-from tiga_paths import loaded_elf  # noqa: E402
+from live import redraw, require_running, symbols, write  # noqa: E402
 
-CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
 
 # Preset palettes — must match CLOCK_COLOR_VALUES / CLOCK_BG_VALUES in settings.c.
 FG_PRESETS = [0xFFFF, 0x2D13, 0x84C0, 0xCA42, 0x6B98, 0xD985]
-BG_PRESETS = [0x0842, 0x0000, 0x01A8, 0x0014, 0x0280, 0x2805]
-
-
-def sym_addr(elf_path, name):
-    with open(elf_path, "rb") as f:
-        elf = ELFFile(f)
-        symtab = elf.get_section_by_name(".symtab")
-        for s in symtab.iter_symbols():
-            if s.name == name:
-                return s["st_value"]
-    raise SystemExit(f"symbol {name} not found in {elf_path}")
-
-
-def write_cmd(addr, data):
-    n = len(data)
-    return b"\x07" + struct.pack("H", n + 6) + struct.pack("I", addr) + struct.pack("H", n) + data
+BG_PRESETS = [0x0842, 0x0000, 0x01A8, 0x0008, 0x0280, 0x2805]
 
 
 async def main(fg_rgb, bg_rgb, board):
     device, board = await find_display(board)
-    elf = loaded_elf(board)
-    fg_addr = sym_addr(elf, "g_clock_fg")        # u16 live clock text colour
-    bg_addr = sym_addr(elf, "g_clock_bg")        # u16 live clock background
-    redraw_addr = sym_addr(elf, "s_last_drawn")  # GfxScreen* ; NULL => full redraw
-
+    syms = symbols(board)
     writes = []
     if fg_rgb is not None:
-        writes.append((fg_addr, struct.pack("<H", fg_rgb)))
+        writes.append((syms["g_clock_fg"][0], struct.pack("<H", fg_rgb)))
     if bg_rgb is not None:
-        writes.append((bg_addr, struct.pack("<H", bg_rgb)))
-    writes.append((redraw_addr, struct.pack("<I", 0)))   # force redraw next frame
+        writes.append((syms["g_clock_bg"][0], struct.pack("<H", bg_rgb)))
 
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
+        await require_running(client, syms)
         for addr, data in writes:
-            await client.write_gatt_char(CHAR_W, write_cmd(addr, data))
+            await write(client, addr, data)
+        await redraw(client, syms)
     fg_s = f"{fg_rgb:#06x}" if fg_rgb is not None else "-"
     bg_s = f"{bg_rgb:#06x}" if bg_rgb is not None else "-"
     print(f"set color fg={fg_s} bg={bg_s}")

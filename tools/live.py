@@ -1,0 +1,76 @@
+"""Talk to the running screen firmware over BLE; shared by the live tools.
+
+Addresses come from the .loaded.elf, the build that was last loaded. After a
+power-off the keyboard runs its original firmware again and those addresses
+mean something else, so every tool checks with running() before it writes.
+"""
+import struct
+import sys
+
+from elftools.elf.elffile import ELFFile
+
+from tiga_paths import loaded_elf
+
+CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
+CHAR_R = "02f00000-0000-0000-0000-00000000ff00"
+MAGIC = 0x54494741               # g_vars_magic in settings.c
+STATS_MAGIC = 0x53544154
+STATS_MIN = 72                   # sizeof(stats_t) before the average WPM was added
+STATS_CHUNK = 24
+
+
+def symbols(board):
+    """name -> (address, size) for every symbol of the loaded build."""
+    try:
+        with open(loaded_elf(board), "rb") as f:
+            return {s.name: (s["st_value"], s["st_size"])
+                    for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()}
+    except FileNotFoundError:
+        sys.exit("the Tiga screen was never loaded onto this keyboard: load it first")
+
+
+async def write(client, addr, data):
+    n = len(data)
+    await client.write_gatt_char(
+        CHAR_W, b"\x07" + struct.pack("<HIH", n + 6, addr, n) + data)
+
+
+async def read16(client, addr):
+    await client.write_gatt_char(CHAR_W, b"\x08\x00\x06" + struct.pack("<IH", addr, 16))
+    return bytes(await client.read_gatt_char(CHAR_R))[:16]
+
+
+async def running(client, syms):
+    """Is the build these symbols belong to the one running now?"""
+    if "g_vars_magic" not in syms:
+        return False
+    return (await read16(client, syms["g_vars_magic"][0]))[:4] == struct.pack("<I", MAGIC)
+
+
+async def require_running(client, syms):
+    if not await running(client, syms):
+        sys.exit("the Tiga screen is not running on the keyboard: load it first")
+
+
+async def redraw(client, syms):
+    if "s_last_drawn" in syms:
+        await write(client, syms["s_last_drawn"][0], b"\x00" * 4)
+
+
+def stats_writes(blob, syms):
+    """[(address, data)] that put a saved statistics block back.
+
+    Fields are only ever added at the end of stats_t: an older, shorter block
+    leaves the new fields at 0 ("no data"), a newer, longer one is cut.
+
+    The first part holds the date and goes last. The firmware checks the date
+    every second, also between two writes: with an older date in place too
+    early it would start a new day halfway, and count the rest as today's."""
+    addr, size = syms["g_stats"]
+    blob = blob[:size or STATS_MIN]
+    return [(addr + off, blob[off:off + STATS_CHUNK])
+            for off in reversed(range(0, len(blob), STATS_CHUNK))]
+
+
+def is_stats(blob):
+    return len(blob) >= STATS_MIN and struct.unpack_from("<I", blob)[0] == STATS_MAGIC

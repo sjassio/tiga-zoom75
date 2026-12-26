@@ -31,7 +31,7 @@ int      fg_color_get(void)        { return s_fg_idx; }
 
 #define MAX_ACCENT      16
 #define MAX_BREADCRUMBS 16
-#define MAX_BORDERS     16
+#define MAX_BORDERS     24
 
 typedef struct { GfxWidget *w; ColorApplyFn fn; } ColorEntry;
 
@@ -203,7 +203,7 @@ GfxColor bg_color_value(void) { return BG_COLOR_VALUES[s_bg_idx]; }
 int      bg_color_get(void)   { return s_bg_idx; }
 
 #define MAX_BG_APPLY  32
-#define MAX_SCREENS   16
+#define MAX_SCREENS   24
 
 static ColorEntry s_bg_apply[MAX_BG_APPLY];
 static int        s_bg_apply_n;

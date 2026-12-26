@@ -14,22 +14,18 @@ import struct
 import sys
 
 from bleak import BleakClient
-from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from display import find_display, take_board_arg  # noqa: E402
+from live import is_stats, read16, running, symbols  # noqa: E402
 from tiga_paths import backup, loaded_elf  # noqa: E402
 
-CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
-CHAR_R = "02f00000-0000-0000-0000-00000000ff00"
-MAGIC = 0x54494741
 VARS = {"g_kbd_layout": "B", "g_clock_fg": "H", "g_clock_bg": "H", "g_clock_12h": "B",
         "g_type_hold_ms": "H", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B",
         "g_wpm_avg_hours": "B"}
 OPTIONAL = {"g_wpm_avg_hours"}   # not in older builds
 LIMIT = {"g_kbd_layout": 4, "g_clock_12h": 1, "g_sleep_idx": 4, "g_type_hold_ms": 5000,
          "g_focus_min": 90, "g_type_echo": 2, "g_wpm_avg_hours": 24}
-STATS_MAGIC = 0x53544154
 
 
 async def main(board):
@@ -37,44 +33,35 @@ async def main(board):
     if not loaded_elf(board).exists():       # never loaded onto this keyboard
         print("vars none")
         return
-    with open(loaded_elf(board), "rb") as f:
-        found = {s.name: s for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
-                 if s.name in VARS or s.name in ("g_vars_magic", "g_stats")}
-    syms = {n: s["st_value"] for n, s in found.items()}
+    syms = symbols(board)
     # sizeof(stats_t) of the running build: 72 bytes, 172 with the average WPM
-    stats_size = found["g_stats"]["st_size"] if "g_stats" in found else 0
+    stats_size = syms["g_stats"][1] if "g_stats" in syms else 0
     if "g_vars_magic" not in syms or any(v not in syms for v in VARS if v not in OPTIONAL):
         print("vars none")
         return
 
-    async def read(client, addr):
-        await client.write_gatt_char(CHAR_W, b"\x08\x00\x06" + struct.pack("I", addr) + struct.pack("H", 16))
-        return bytes(await client.read_gatt_char(CHAR_R))
-
     out = {}
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
-        magic = struct.unpack("I", (await read(client, syms["g_vars_magic"]))[:4])[0]
-        if magic != MAGIC:
-            print(f"magic {magic:#x}")
+        if not await running(client, syms):
             print("vars none")
             return
         for name, fmt in VARS.items():
             if name not in syms:
                 continue
-            raw = await read(client, syms[name])
+            raw = await read16(client, syms[name][0])
             out[name] = struct.unpack("<" + fmt, raw[:struct.calcsize(fmt)])[0]
         stats = b""
         if "g_stats" in syms:
             for off in range(0, stats_size, 16):
-                stats += (await read(client, syms["g_stats"] + off))[:16]
+                stats += await read16(client, syms["g_stats"][0] + off)
             stats = stats[:stats_size]
     if any(out.get(k, 0) > lim for k, lim in LIMIT.items()):
         print(f"out of range {out}")
         print("vars none")
         return
     line = "vars " + " ".join(f"{k}={v}" for k, v in out.items())
-    if stats_size and len(stats) == stats_size and struct.unpack_from("<I", stats)[0] == STATS_MAGIC:
+    if stats_size and len(stats) == stats_size and is_stats(stats):
         line += " stats=" + stats.hex()
     print(line)
     save_backup(backup(board), line, stats)

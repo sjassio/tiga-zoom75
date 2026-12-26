@@ -46,7 +46,7 @@ void GfxBreadcrumbDraw(GfxRenderingTile *tile, GfxBreadcrumb *bc)
     const char *labels[BREADCRUMB_MAX_DEPTH];
     int n = 0;
     GfxScreen *s = GfxCurrentScreen();
-    while (s) { labels[n++ % BREADCRUMB_MAX_DEPTH] = s->name; s = s->parent; }
+    while (s && n < BREADCRUMB_MAX_DEPTH) { labels[n++] = s->name; s = s->parent; }
     for (int i = 0, j = n - 1; i < j; i++, j--) {
         const char *t = labels[i]; labels[i] = labels[j]; labels[j] = t;
     }

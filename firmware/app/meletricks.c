@@ -15,7 +15,6 @@
 #include "screens/screen_clock.h"
 #include "screens/screen_graph.h"
 #include "screens/screen_settings.h"
-#include "screens/screen_fonts.h"
 #include "screens/screen_text.h"
 #include "screens/screen_hello.h"
 #include "screens/screen_type.h"
@@ -58,14 +57,13 @@ static GfxWidget *make_breadcrumb(void)
     );
     settings_register_breadcrumb(w);
     settings_register_bg(w, GFX_APPLIER_FN(GfxBreadcrumb, BgColor));
-    settings_register_header_font(w, GFX_APPLIER_FN(GfxBreadcrumb, Font));
     return w;
 }
 
 GfxWidget *make_placeholder(const char *text)
 {
     GfxWidget *w = NewGfxTextbox(
-        .Font   = &font_lora_24,
+        .Font   = &font_montserrat_24,
         .Color  = GFX_GREY,
         .BgColor = bg_color_value(),
         .text   = text,
@@ -97,7 +95,6 @@ GfxWidget *make_menu(const GfxMenuItem *items, int n, GfxMenuIndicatorAlign alig
         .indicator_pad = 28,
         .indicator_align = align,
     );
-    settings_register_list_font(w, GFX_APPLIER_FN(GfxMenuList, Font));
     return w;
 }
 
@@ -120,7 +117,6 @@ static GfxWidget *current_menu_widget(void)
     if (top == &s_life_settings_scr)      return s_life_settings_menu;
     if (top == &s_wireframe_settings_scr) return s_wireframe_settings_menu;
     if (top == &s_graph_settings_scr)     return s_graph_settings_menu;
-    if (top == &s_fonts_scr)              return s_fonts_menu;
     return NULL;
 }
 
@@ -541,11 +537,11 @@ static void fps_present_hook(GfxFb *fb)
     u32 v = GfxFps();
     if (v > 99u) v = 99u;
     char buf[3] = { '0' + (char)(v / 10u), '0' + (char)(v % 10u), 0 };
-    int tw = GfxTextWidth(&font_fira_mono_14, buf);
+    int tw = GfxTextWidth(&font_montserrat_14, buf);
     int x  = LCD_W - tw - 4;
     int y  = 2;
-    GfxFillRect(fb, x - 2, y, tw + 4, font_fira_mono_14.line_height, GFX_BLACK);
-    GfxDrawTextBg(fb, &font_fira_mono_14, x, y, buf, GFX_WHITE, GFX_BLACK);
+    GfxFillRect(fb, x - 2, y, tw + 4, font_montserrat_14.line_height, GFX_BLACK);
+    GfxDrawTextBg(fb, &font_montserrat_14, x, y, buf, GFX_WHITE, GFX_BLACK);
 }
 
 static void build_overlays(void)
@@ -556,11 +552,10 @@ static void build_overlays(void)
     );
     settings_register_accent(s_battery_badge, GFX_APPLIER_FN(BatteryBadge, Color));
     settings_register_bg(s_battery_badge, GFX_APPLIER_FN(BatteryBadge, BgColor));
-    settings_register_header_font(s_battery_badge, GFX_APPLIER_FN(BatteryBadge, Font));
     BatteryBadgeBindCallback(s_battery_badge);
 
     s_statusbar = NewStatusBar(
-        .Font = &font_fira_mono_14,
+        .Font = &font_montserrat_14,
         .Color = accent_color(),
         .ColorDim = GFX_GREY,
         .BgColor = bg_color_value(),
@@ -579,7 +574,7 @@ static void build_overlays(void)
                                      font_montserrat_14.line_height });
     NavBarAddChild(s_navbar, s_battery_badge,
                    (GfxBoundingBox){ HEADER_BATT_X, 6, HEADER_BATT_W,
-                                     font_fira_mono_14.line_height });
+                                     font_montserrat_14.line_height });
     settings_register_bg(s_navbar, GFX_APPLIER_FN(NavBar, BgColor));
 }
 
@@ -609,7 +604,6 @@ FR_SETUP void app_setup(void)
     build_type();
     build_neon();
     build_settings_screens();
-    build_fonts_screen();
     build_main();
     GfxInit(&s_fb);
     kbd_event_set_raw_callback(raw_packet_cb);

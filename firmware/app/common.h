@@ -31,11 +31,5 @@ extern const GfxFont font_montserrat_24;
 extern const GfxFont font_montserrat_regular_24;
 extern const GfxFont font_montserrat_64;
 extern const GfxFont font_montserrat_64_bold;   /* clock digits, thickened (tools/gen_clock_bold.py) */
-extern const GfxFont font_lora_14;
-extern const GfxFont font_lora_24;
-extern const GfxFont font_fira_mono_14;
-extern const GfxFont font_fira_mono_24;
-extern const GfxFont font_barlow_condensed_14;
-extern const GfxFont font_barlow_condensed_24;
 
 #endif

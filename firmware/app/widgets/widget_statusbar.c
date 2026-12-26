@@ -4,7 +4,7 @@
 #include "wpm.h"
 #include "timer.h"
 
-#define WPM_ICON_W 72
+#define WPM_ICON_W 86
 
 static inline void icon_caps(GfxFb *fb, int x, int y, int caps_on,
                       const GfxFont *font, GfxColor c_active,

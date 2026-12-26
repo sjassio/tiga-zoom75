@@ -183,7 +183,7 @@ def test(path):
                             ("g_rtc_set_req", struct.pack("<I", 0x6b30ca0a), bytes(4))):
         assert not b.poke(s[name], good) and bytes(b.uc.mem_read(s[name], len(good))) == good, name
         assert not b.poke(s[name], bad) and bytes(b.uc.mem_read(s[name], len(good))) == good, name
-    end = s["g_stats"] + 172
+    end = s["g_stats"] + 200
     b.uc.mem_write(end - 4, bytes(8))
     b.poke(end - 4, b"\1" * 4)
     b.poke(end - 4, b"\2" * 8)

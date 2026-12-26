@@ -9,7 +9,7 @@ extern GfxScreen s_neon_scr;
 void build_neon(void);
 
 /* Pages of the clock screen. */
-void neon_page_step(int dir);        /* clock -> focus -> settings -> stats */
+void neon_page_step(int dir);        /* clock -> focus -> settings -> stats -> extra pages */
 
 /* Focus timer page. */
 int  neon_on_focus_page(void);
@@ -21,6 +21,14 @@ int  neon_focus_poll(void);          /* 1 once, when the time is up */
 
 /* Typing statistics page. */
 int  neon_on_stats_page(void);
+
+/* Extra pages (extras.c). */
+int  neon_on_extra_page(void);
+void neon_extra_key(u8 code);
+void neon_extra_enter(void);         /* Fn+Enter */
+
+/* Milliseconds since the last key (meletricks.c). */
+u32  input_idle_ms(void);
 
 /* Hidden screen. */
 int  neon_egg_active(void);

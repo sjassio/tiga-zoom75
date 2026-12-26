@@ -130,6 +130,10 @@ def run_tour(t: Tour) -> None:
     # sub-menus.
     log.info("Home screen pages:")
     t.capture("home_clock")
+    t.push(NEXT);                    t.capture("home_game")
+    t.push(NEXT);                    t.capture("home_combo")
+    t.push(NEXT);                    t.capture("home_pet")
+    t.push(NEXT);                    t.capture("home_goal")
     t.push(NEXT);                    t.capture("home_stats")
     t.push(NEXT);                    t.capture("home_settings")
     t.push(NEXT);                    t.capture("home_focus")

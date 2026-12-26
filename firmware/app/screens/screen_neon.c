@@ -9,6 +9,7 @@
 #include "timer.h"         /* fr_millis */
 #include "color_pick.h"
 #include "load_guard.h"
+#include "extras.h"         /* the extra pages, one file each */
 
 /* Clock screen (landing screen).
  *
@@ -37,7 +38,7 @@ typedef struct {
 } NeonState;
 
 /* --- tiny unsigned itoa, returns chars written --- */
-static int u2s(char *b, u32 v)
+int u2s(char *b, u32 v)
 {
     char t[12]; int n = 0, m = 0;
     if (v == 0) { b[0] = '0'; return 1; }
@@ -47,7 +48,7 @@ static int u2s(char *b, u32 v)
 }
 
 /* blend fg->bg: num/den of the way to fg (num=den => full fg) */
-static u16 blend565(u16 fg, u16 bg, int num, int den)
+u16 blend565(u16 fg, u16 bg, int num, int den)
 {
     int inv = den - num;
     int fr = (fg >> 11) & 0x1F, fg5 = (fg >> 5) & 0x3F, fb = fg & 0x1F;
@@ -93,15 +94,11 @@ static int rle_extent(const TypeRleSet *set, const char *s, int *lo)
 
 #define TYPE_PAIR_GAP 44        /* px between a symbol key's two legends */
 
-static void draw_type_rle(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
+static void draw_rle(GfxFb *fb, const TypeRleSet *set, const char *s, int pair,
+                     GfxColor fg, GfxColor bg)
 {
     if ((int)fb->width != LCD_W || (int)fb->height < LCD_H) return;
 
-    /* one key = big set; any label (2+ chars) = label set, so every label is
-     * the same height. "a b" is a symbol key's two legends: both from the big
-     * set, a fixed gap apart. */
-    int pair = (s[1] == ' ' && s[2] && !s[3]);
-    const TypeRleSet *set = (s[1] && !pair) ? &type_rle_small : &type_rle_big;
     int lo = 0, wd, pair_step = 0;
     char pbuf[3];
     if (pair) {
@@ -160,8 +157,29 @@ static void draw_type_rle(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
     }
 }
 
-/* Pages of the clock screen, in Fn+PgDn order. */
-enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_COUNT };   /* Fn+PgDn order */
+static void draw_type_rle(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
+{
+    /* one key = big set; any label (2+ chars) = label set, so every label is
+     * the same height. "a b" is a symbol key's two legends: both from the big
+     * set, a fixed gap apart. */
+    int pair = (s[1] == ' ' && s[2] && !s[3]);
+    draw_rle(fb, (s[1] && !pair) ? &type_rle_small : &type_rle_big, s, pair, fg, bg);
+}
+
+void draw_big_text(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
+{
+    draw_rle(fb, &type_rle_big, s, 0, fg, bg);
+}
+
+void draw_word(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
+{
+    draw_rle(fb, &type_rle_word, s, 0, fg, bg);
+}
+
+/* Pages of the clock screen, in Fn+PgUp order. The extra pages (extras.c) come
+ * after these. */
+enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_EXTRA };
+#define PAGE_COUNT ((u32)(PAGE_EXTRA + EXTRA_COUNT))
 static u8  s_page;            /* PAGE_* */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
@@ -172,6 +190,24 @@ static u8  s_alert_fndel;     /* hint "Fn+Del" instead of Esc / Fn+Enter */
 int neon_on_focus_page(void)    { return s_page == PAGE_FOCUS; }
 int neon_on_clock_page(void)    { return s_page == PAGE_CLOCK; }
 int neon_on_stats_page(void)    { return s_page == PAGE_STATS; }
+
+/* The extra page that is up, or NULL. */
+static const ExtraPage *extra(void)
+{
+    return s_page >= PAGE_EXTRA ? EXTRA_PAGES[s_page - PAGE_EXTRA] : (const ExtraPage *)0;
+}
+int  neon_on_extra_page(void)   { return s_page >= PAGE_EXTRA; }
+void neon_extra_key(u8 code)
+{
+    const ExtraPage *p = extra();
+    if (p && p->key) p->key(code);
+}
+void neon_extra_enter(void)
+{
+    const ExtraPage *p = extra();
+    if (p && p->enter) p->enter();
+}
+static u8 s_saver;               /* the screensaver covers the clock page */
 
 /* ---- easter egg ---------------------------------------------------------
  * Hidden screen: Up Up Down Down Left Right Left Right on the arrow keys
@@ -184,7 +220,8 @@ int  neon_egg_active(void) { return s_egg; }
 void neon_egg_show(void)   { s_egg = 1; g_type_flash = 0; neon_redraw(); }
 void neon_egg_hide(void)   { s_egg = 0; g_type_flash = 0; neon_redraw(); }
 
-/* dir > 0: next page, dir < 0: previous. clock -> focus -> settings -> stats. */
+/* dir > 0: next page, dir < 0: previous. clock -> focus -> settings -> stats
+ * -> the extra pages. */
 void neon_page_step(int dir)
 {
     s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
@@ -209,8 +246,8 @@ volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
 /* Average WPM on the stats page: over the last 1 or 24 hours. Host-pokeable. */
 volatile u8 g_wpm_avg_hours __attribute__((used)) = 1;
 
-#define SET_ROWS 9          /* eight settings + "Done" */
-#define SET_VISIBLE 7       /* rows that fit on screen; the list scrolls */
+#define SET_ROWS 12         /* eleven settings + "Done" */
+#define SET_VISIBLE 6       /* rows that fit on screen; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
 static const SetColor SET_FG[] = {      /* same presets as the app */
     { "White", 0xFFFF }, { "Cyan", 0x2D13 }, { "Green", 0x84C0 },
@@ -330,6 +367,8 @@ static const char *set_value(int row)
     };
     static const char *const DUR[]    = { "Short", "Normal", "Long", "Off" };
     static const char *const SLEEP[]  = { "Off", "1 min", "2 min", "5 min", "10 min" };
+    static const char *const PET[]    = { "Dog", "Cat", "Penguin", "Maltese" };
+    static char goal[12];
     int i;
     switch (row) {
     case 0: i = set_color_idx(SET_FG, 6, (u16)g_clock_fg); return i < 0 ? "Custom" : SET_FG[i].name;
@@ -340,6 +379,12 @@ static const char *set_value(int row)
     case 5: i = set_duration_idx(); return i < 0 ? "Custom" : DUR[i];
     case 6: return SLEEP[g_sleep_idx < 5 ? g_sleep_idx : 3];
     case 7: return g_wpm_avg_hours > 1u ? "24 hours" : "1 hour";
+    case 8:
+        if (g_stats.goal == 0u) return "Average";
+        fmt_num(goal, stats_goal());
+        return goal;
+    case 9: return PET[g_pet < PET_COUNT ? g_pet : 0];
+    case 10: return g_saver == SAVER_OFF ? "Off" : "Penguin";
     default: return "";
     }
 }
@@ -452,6 +497,9 @@ void neon_settings_change(int dir)
         break;
     case 6: g_sleep_idx = (u8)set_step(g_sleep_idx < 5 ? g_sleep_idx : 3, 5, dir); break;
     case 7: g_wpm_avg_hours = g_wpm_avg_hours > 1u ? 1u : 24u; break;
+    case 8: stats_goal_step(dir); break;
+    case 9: g_pet = (u8)set_step(g_pet < PET_COUNT ? g_pet : 0, PET_COUNT, dir); break;
+    case 10: g_saver = g_saver == SAVER_OFF ? SAVER_PENGUIN : SAVER_OFF; break;
     default: if (dir > 0) s_set_active = 0; break;   /* "Done": step out */
     }
     neon_redraw();
@@ -476,10 +524,10 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
 {
     static const char *const NAME[SET_ROWS] = {
         "Text", "Background", "Time", "Layout", "Type Screen", "Fade Effect", "Sleep",
-        "Avg WPM", "Done",
+        "Avg WPM", "Daily Goal", "Pet", "Screensaver", "Done",
     };
     const GfxFont *f = &SET_FONT;
-    const int rh = 24;
+    const int rh = 27;                   /* leaves a few pixels free at the edges */
     int first = (s_set_active && s_set_sel >= SET_VISIBLE) ? s_set_sel - SET_VISIBLE + 1 : 0;
     int top = y0 + (H - SET_VISIBLE * rh) / 2;
     if (s_set_active)                    /* bar first, so it cannot cut text */
@@ -544,7 +592,7 @@ static u8 leet_now(void)
 /* ---- shared bits for the extra pages ----------------------------------- */
 
 /* Number with a dot every three digits: 12.345. Returns length. */
-static int fmt_num(char *b, u32 v)
+int fmt_num(char *b, u32 v)
 {
     char t[12]; int n = u2s(t, v), m = 0;
     for (int i = 0; i < n; i++) {
@@ -558,7 +606,7 @@ static int fmt_num(char *b, u32 v)
 /* Big digits with a dot every three digits: 12.345. The clock font has only
  * 0-9 and ':', so the dot is drawn as a small square on the baseline.
  * Returns the width; draws only when fb is set. */
-static int big_num(GfxFb *fb, int x, int y, u32 v, GfxColor c)
+int big_num(GfxFb *fb, int x, int y, u32 v, GfxColor c)
 {
     const GfxFont *f = &font_montserrat_64_bold;
     char t[12]; int n = u2s(t, v), w = 0;
@@ -574,7 +622,7 @@ static int big_num(GfxFb *fb, int x, int y, u32 v, GfxColor c)
     return w;
 }
 
-static void text_center(GfxFb *fb, const GfxFont *f, int x0, int W, int y,
+void text_center(GfxFb *fb, const GfxFont *f, int x0, int W, int y,
                         const char *t, GfxColor c)
 {
     GfxDrawText(fb, f, x0 + (W - GfxTextWidth(f, t)) / 2, y, t, c);
@@ -826,7 +874,7 @@ static void draw_load_question(GfxFb *fb, int x0, int y0, int W, int H, GfxColor
 }
 
 /* The time as HH:MM in the chosen format, the picker's sample text. */
-static void sample_time(char *b)
+void sample_time(char *b)
 {
     lcd_rtc_live_t rt; lcd_rtc_get_live(&rt);
     u32 hour = rt.hour % 24u;
@@ -845,6 +893,7 @@ static int echo_here(void)
 {
     if (g_type_echo == 0u) return 0;
     if (s_page == PAGE_CLOCK) return 1;
+    if (s_page >= PAGE_EXTRA) return 0;      /* they show something live */
     return g_type_echo == 2u && !(s_page == PAGE_SET && s_set_active);
 }
 
@@ -857,6 +906,13 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     GfxColor ink = clock_fg_color();   /* user-settable; default White */
     GfxColor bg  = clock_bg_color();   /* user-settable; default Near Black */
     if (s_leet) { GfxColor t = ink; ink = bg; bg = t; }
+
+    /* The extra pages and the screensaver only paint what changed, unless
+     * something else was on the screen since they last drew. */
+    static u8 s_live_page;               /* what drew last; 0 = one of ours */
+    static GfxColor s_live_ink, s_live_bg;
+    u8 live_was = s_live_page;
+    s_live_page = 0;
 
     if (guard_asking()) {
         GfxFillTile(tile, bg);
@@ -893,6 +949,21 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         char t[6];
         sample_time(t);
         color_pick_draw(fb, x0, y0, W, H, t);
+        return;
+    }
+    const ExtraPage *ep = extra();
+    if (ep || s_saver) {
+        s_live_page = ep ? s_page : 0xFFu;
+        int full = live_was != s_live_page || GfxIsScreenChangeFrame()
+                || ink != s_live_ink || bg != s_live_bg;
+        s_live_ink = ink; s_live_bg = bg;
+        if (full) GfxFbClear(fb, bg);
+        /* nothing on these pages touches the edge of the screen */
+        GfxClip saved = GfxFbPushClip(fb, (GfxBoundingBox){
+            PAGE_EDGE, PAGE_EDGE, LCD_W - 2 * PAGE_EDGE, LCD_H - 2 * PAGE_EDGE });
+        if (ep) ep->draw(fb, ink, bg, full);
+        else    saver_draw(fb, ink, bg, full);
+        GfxFbPopClip(fb, saved);
         return;
     }
     if (s_page == PAGE_SET) {
@@ -1093,6 +1164,7 @@ static int neon_tick(void *data)
         return 0;
     }
     g_type_flash = 0;
+    if (s_page != PAGE_CLOCK) s_saver = 0;
 
     if (neon_picking()) {                    /* keep the sample time right */
         static u8 s_pick_min = 0xFFu;
@@ -1101,6 +1173,18 @@ static int neon_tick(void *data)
         return 0;
     }
     if (s_page == PAGE_SET) return 0;
+    if (extra()) return extra()->tick(now);
+
+    /* Screensaver: only over an idle clock, never over a focus timer. */
+    u8 idle = s_page == PAGE_CLOCK && g_saver < SAVER_OFF && s_focus == FOCUS_IDLE
+           && input_idle_ms() >= SAVER_IDLE_MS;
+    if (idle != s_saver) {
+        s_saver = idle;
+        if (idle) saver_start();
+        neon_redraw();
+        return 1;
+    }
+    if (s_saver) return saver_tick();
 
     static u8 s_badges = 0xFFu;
     u8 bs = badge_state();

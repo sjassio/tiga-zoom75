@@ -7,9 +7,9 @@
  *
  * Counts per hour of the current day, today's and yesterday's totals, the
  * keys of the last 60 minutes, and two records: the best 60 minutes and the
- * best day. Everything lives in RAM; the Mac app reads
- * the whole struct before a reload and writes it back afterwards
- * (tools/get_vars.py, tools/set_stats.py), so the numbers survive reloads.
+ * best day. Everything lives in RAM; stats_save.c keeps a copy in the
+ * display's flash, and the Mac tools read the whole struct before a reload and
+ * write it back afterwards (tools/get_vars.py, tools/set_stats.py).
  * Those tools take the block's size from the ELF, so fields may be added at
  * the end; never move or resize the existing ones.
  *

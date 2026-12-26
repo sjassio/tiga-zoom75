@@ -72,5 +72,19 @@ def stats_writes(blob, syms):
             for off in reversed(range(0, len(blob), STATS_CHUNK))]
 
 
+async def flash_is_newer(client, blob, syms):
+    """Did the screen find stats in its own flash that are at least as new as blob?
+
+    g_save_info (firmware/app/stats_save.h) says what it loaded at start-up. Not in
+    older builds, and empty when nothing was loaded."""
+    if "g_save_info" not in syms:
+        return False
+    info = await read16(client, syms["g_save_info"][0])
+    # date, then the keys of that day: a later save has a higher one
+    found = struct.unpack_from("<HBBI", info, 8)
+    ours = struct.unpack_from("<HBB48xI", blob, 4)
+    return found[0] != 0 and found >= ours
+
+
 def is_stats(blob):
     return len(blob) >= STATS_MIN and struct.unpack_from("<I", blob)[0] == STATS_MAGIC

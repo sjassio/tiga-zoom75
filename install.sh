@@ -15,9 +15,9 @@
 #                              firmware fits it (nothing is loaded)
 #   bash install.sh --uninstall  remove that folder again
 #
-# The screen runs from the display's RAM only. Nothing is written to the
-# keyboard's flash: switching the keyboard off and on brings back the stock
-# screen. Run "Load Tiga Screen" (or the Mac app) to load it again.
+# The screen runs from the display's RAM only: switching the keyboard off and on
+# brings back the stock screen. Only the typing stats are kept in the display's
+# flash, in an empty part of it. Run "Load Tiga Screen" (or the Mac app) to load it again.
 
 set -euo pipefail
 

@@ -27,6 +27,33 @@ CHAR_R = "02f00000-0000-0000-0000-00000000ff00"
 RANGES = ((0x11001000, 0x800), (0x11003900, 0x200))
 CODE = (0x10010000, 0x12000)      # the stock firmware's own code, read last
 CHUNK = 128
+# Where stats_save.c keeps the typing stats (offsets in flash), and the marks it
+# and the stock pictures start with.
+FLASH = 0x10000000
+SAVE_BASE, SAVE_SIZE = 0xF00000, 0x2000
+
+
+async def check_save_area(read):
+    """Is there room for the stats? Returns the lines of the report."""
+    start = await read(FLASH, 64)
+    # On a smaller chip the addresses start over, so its beginning shows up again.
+    smaller = [size for size in (0x100000, 0x200000, 0x400000, 0x800000)
+               if await read(FLASH + size, 64) == start]
+    area = b""
+    for off in range(0, SAVE_SIZE, CHUNK):
+        area += await read(FLASH + SAVE_BASE + off, CHUNK)
+    pages = [area[i:i + 256] for i in range(0, SAVE_SIZE, 256)]
+    ours = sum(p[:4] == b"TSAV" for p in pages)
+    other = sum(p[:4] != b"TSAV" and p != b"\xff" * 256 for p in pages)
+    # How far the pictures reach: a sample every 64 KB.
+    used = [a for a in range(0x80000, SAVE_BASE, 0x10000)
+            if await read(FLASH + a, 64) != b"\xff" * 64]
+    ok = not smaller and not other
+    return [
+        f"room for the stats: {'ok' if ok else 'NO'} "
+        f"({len(pages) - ours - other} pages empty, {ours} with stats, {other} with something else)",
+        "flash size: " + (f"only {smaller[0] >> 20} MB" if smaller else "16 MB, as expected"),
+        f"flash in use up to about 0x{max(used, default=0):x}"]
 
 
 async def main(address):
@@ -70,6 +97,8 @@ async def main(address):
                 f"clock {'ok' if clock_ok else 'WRONG'} "
                 f"({year}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}), functions "
                 + (f"not recognised: {', '.join(bad)}" if bad else "ok"))
+        print("room for the typing stats:")
+        lines += await check_save_area(read)
         for line in lines:
             print("result " + line, flush=True)
         # Last, because it is long: all that is needed to look up the addresses

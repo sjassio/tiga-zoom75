@@ -17,7 +17,7 @@ from bleak import BleakClient
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from display import find_display, take_board_arg  # noqa: E402
-from live import is_stats, redraw, require_running, stats_writes, symbols, write  # noqa: E402
+from live import flash_is_newer, is_stats, redraw, require_running, stats_writes, symbols, write  # noqa: E402
 from tiga_paths import backup  # noqa: E402
 
 # name -> struct format; only plain settings (same list as set_var.py)
@@ -28,6 +28,7 @@ HOLD_TO_FADE = {150: 250, 350: 450, 600: 700, 400: 0}     # Fade Effect presets
 
 
 def plan(line, syms):
+    """The settings to write, and the stats block (empty when there is none)."""
     writes, stats = [], b""
     for word in line.split()[1:]:
         name, _, value = word.partition("=")
@@ -38,9 +39,7 @@ def plan(line, syms):
             writes.append((syms[name][0], struct.pack("<" + VARS[name], v)))
             if name == "g_type_hold_ms" and v in HOLD_TO_FADE and "g_type_fade_ms" in syms:
                 writes.append((syms["g_type_fade_ms"][0], struct.pack("<H", HOLD_TO_FADE[v])))
-    if "g_stats" in syms and is_stats(stats):
-        writes += stats_writes(stats, syms)
-    return writes
+    return writes, stats if "g_stats" in syms and is_stats(stats) else b""
 
 
 async def main(board):
@@ -59,7 +58,12 @@ async def main(board):
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
         await require_running(client, syms)
-        for addr, data in plan(line, syms):
+        writes, stats = plan(line, syms)
+        if stats and await flash_is_newer(client, stats, syms):
+            print("the keyboard has its own, newer stats: kept those")
+        elif stats:
+            writes += stats_writes(stats, syms)
+        for addr, data in writes:
             await write(client, addr, data)
         await redraw(client, syms)
     print("restored settings and stats")

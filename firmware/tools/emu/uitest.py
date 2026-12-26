@@ -125,43 +125,56 @@ class Tour:
 
 
 def run_tour(t: Tour) -> None:
-    # After FR_SETUP the carousel sits on item 0 (Bounce).  Walk through
-    # every screen + per-screen settings, then the settings sub-menus.
+    # The app starts on the Home screen, with the main carousel underneath.
+    # Walk through every screen + per-screen settings, then the settings
+    # sub-menus.
+    log.info("Home screen pages:")
+    t.capture("home_clock")
+    t.push(NEXT);                    t.capture("home_stats")
+    t.push(NEXT);                    t.capture("home_settings")
+    t.push(NEXT);                    t.capture("home_focus")
+    t.push(NEXT, BACK)                                                    # clock page → main
 
     log.info("Main carousel + per-screen settings:")
-    # Carousel item 0: Bounce
+    # Item 0: Hello, item 1: Type
+    t.push(ENTER);                   t.capture("scr_hello")
+    t.push(BACK, NEXT, ENTER);       t.capture("scr_type")
+    t.push(BACK)
+
+    # Item 2: Bounce
+    t.push(NEXT)
     t.capture("main_bounce")
     t.push(ENTER);                   t.capture("scr_bounce")
     t.push(ENTER);                   t.capture("scr_bounce_settings")
     t.push(BACK, BACK)
 
-    # Item 1: Wireframe
+    # Item 3: Wireframe
     t.push(NEXT);                    t.capture("main_wireframe")
     t.push(ENTER);                   t.capture("scr_wireframe")
     t.push(ENTER);                   t.capture("scr_wireframe_settings")
     t.push(BACK, BACK)
 
-    # Item 2: Life — only the carousel preview here.  Entering Life
+    # Item 4: Life — only the carousel preview here.  Entering Life
     # requires seeding the grid with a burst of keypresses, which would
     # pump a tall spike into the WPM history and ruin the graph capture
     # two steps below.  We come back to Life at the very end of the tour.
     t.push(NEXT);                    t.capture("main_life")
 
-    # Item 3: Clock (no per-screen settings)
+    # Item 5: Clock (no per-screen settings)
     t.push(NEXT);                    t.capture("main_clock")
     t.push(ENTER);                   t.capture("scr_clock")
     t.push(BACK)
 
-    # Item 4: WPM Graph — type at a human pace before capturing so the
+    # Item 7: WPM Graph (past 6, Home) — type at a human pace before capturing so the
     # 1-Hz history has several non-zero samples and the curve is visible.
-    t.push(NEXT);                    t.capture("main_graph")
+    t.push(NEXT, NEXT);              t.capture("main_graph")
     t.push(ENTER)
     t.human_type_for(seconds=8)
     t.capture("scr_graph")
     t.push(ENTER);                   t.capture("scr_graph_settings")
     t.push(BACK, BACK)
 
-    # Item 5: Settings (and its sub-menus)
+    # Item 8: Settings (and its sub-menus)
     t.push(NEXT);                    t.capture("main_settings")
     t.push(ENTER);                   t.capture("scr_settings")
 
@@ -179,10 +192,10 @@ def run_tour(t: Tour) -> None:
     t.push(NEXT, ENTER);             t.capture("scr_settings_fonts")      # row 2
 
     # Deferred Life — back out to the main carousel and walk PREV from
-    # position 5 (Settings) to position 2 (Life), then seed + evolve.
+    # position 8 (Settings) to position 4 (Life), then seed + evolve.
     log.info("Game of Life (deferred to avoid polluting WPM history):")
     t.push(BACK, BACK)                                                    # fonts → settings menu → main
-    t.push(PREV, PREV, PREV)                                              # 5→4→3→2
+    t.push(PREV, PREV, PREV, PREV)                                        # 8→7→6→5→4
     t.push(ENTER)
     t.push_hid(*[0x04 + (i % 26) for i in range(30)])
     t.wait_real_ms(2000)             # ~20 life generations at step_interval_ms=100

@@ -14,7 +14,7 @@ static u32 s_min_now;           /* minute number (fr_millis / 60000) of the newe
 /* The same ring for the average WPM over the last hour: typing keys and
  * their typing time (ms) per minute. */
 static u16 s_wmin_keys[60];
-static u16 s_wmin_ms[60];
+static u32 s_wmin_ms[60];          /* a burst added at once can pass 65 s */
 
 static void min_advance(void)
 {
@@ -37,6 +37,7 @@ u32 stats_last60(void)
     return sum;
 }
 static u8  s_day_done;          /* today's record already celebrated */
+static u32 s_today_seen;        /* g_stats.today after our last key */
 static u32 s_last_check_ms;
 
 /* Days since 1970-01-01 (proleptic Gregorian), for "was that yesterday?". */
@@ -99,8 +100,14 @@ void stats_key(void)
     int h = roll();
     if (h < 0) return;
 
+    /* The host put saved stats back (or a new day began): when today is already
+     * the best day, its record was celebrated before the reload. */
+    if (g_stats.today != s_today_seen)
+        s_day_done = g_stats.today && g_stats.today >= g_stats.best_day;
+
     if (g_stats.hours[h] < 0xFFFFu) g_stats.hours[h]++;
     g_stats.today++;
+    s_today_seen = g_stats.today;
 
     min_advance();
     if (s_min[s_min_now % 60u] < 0xFFFFu) s_min[s_min_now % 60u]++;
@@ -146,10 +153,11 @@ static u32 wslot_now(void)
     if (d <= 0) return 0;
     u32 slot = (u32)d * 24u + rt.hour;
     u32 last = g_stats.wslot;
-    if (last == 0u || slot - last >= 24u || last - slot >= 24u) {
+    s32 ahead = (s32)(slot - last);
+    if (last == 0u || ahead >= 24 || ahead <= -24) {
         /* empty, a day or more since the last key, or the clock moved far */
         for (int i = 0; i < 24; i++) { g_stats.wkeys[i] = 0; g_stats.wtime[i] = 0; }
-    } else if (slot > last) {
+    } else if (ahead > 0) {
         for (u32 h = last + 1u; h <= slot; h++) {
             g_stats.wkeys[h % 24u] = 0; g_stats.wtime[h % 24u] = 0;
         }
@@ -171,7 +179,7 @@ static void wpm_add(u32 keys, u32 ms)
     min_advance();
     u32 k = s_min_now % 60u;
     s_wmin_keys[k] = (u16)(s_wmin_keys[k] + keys > 0xFFFFu ? 0xFFFFu : s_wmin_keys[k] + keys);
-    s_wmin_ms[k]   = (u16)(s_wmin_ms[k] + ms > 0xFFFFu ? 0xFFFFu : s_wmin_ms[k] + ms);
+    s_wmin_ms[k]  += ms;
 
     u32 slot = wslot_now();
     if (!slot) return;

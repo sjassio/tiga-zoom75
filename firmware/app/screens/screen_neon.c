@@ -22,6 +22,12 @@
 #define CLK_INK  GfxRgb(255, 255, 255)   /* solid white text/icon  */
 #define CLK_SIDE 12   /* gap between the screen's side edges and date / battery */
 
+static GfxWidget *s_neon_widget;
+
+/* Draw this screen again. It paints every pixel itself, so the library's
+ * GfxForceFullRedraw (clear the whole screen first) would be wasted work. */
+static void neon_redraw(void) { GfxMarkDirty(s_neon_widget); }
+
 /* 0 = 24-hour clock, 1 = 12-hour with AM/PM. Host-pokeable over BLE. */
 volatile u8 g_clock_12h __attribute__((used)) = 0;
 
@@ -174,8 +180,8 @@ static u8 s_egg;
 static u8 s_egg_phase;
 
 int  neon_egg_active(void) { return s_egg; }
-void neon_egg_show(void)   { s_egg = 1; g_type_flash = 0; GfxForceFullRedraw(); }
-void neon_egg_hide(void)   { s_egg = 0; g_type_flash = 0; GfxForceFullRedraw(); }
+void neon_egg_show(void)   { s_egg = 1; g_type_flash = 0; neon_redraw(); }
+void neon_egg_hide(void)   { s_egg = 0; g_type_flash = 0; neon_redraw(); }
 
 /* dir > 0: next page, dir < 0: previous. clock -> focus -> settings -> stats. */
 void neon_page_step(int dir)
@@ -183,7 +189,7 @@ void neon_page_step(int dir)
     s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
     s_set_active = 0;
     g_type_flash = 0;
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
 /* ---- settings page -----------------------------------------------------
@@ -267,14 +273,14 @@ void neon_focus_press(void)
     case FOCUS_PAUSE: s_focus = FOCUS_RUN;   s_focus_end = now + s_focus_left;    break;
     default:          s_focus = FOCUS_IDLE;                                       break;
     }
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
 /* Esc on the focus page. */
 void neon_focus_reset(void)
 {
     s_focus = FOCUS_IDLE;
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
 /* Left / Right on the focus page, while it is not running: change the length. */
@@ -287,7 +293,7 @@ void neon_focus_adjust(int dir)
     if (i < 0) i = 0;
     if (i >= FOCUS_STEPS) i = FOCUS_STEPS - 1;
     g_focus_min = FOCUS_MIN[i];
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
 /* Called every loop, also while the screen sleeps. Returns 1 once when the
@@ -298,8 +304,9 @@ int neon_focus_poll(void)
     s_focus = FOCUS_DONE;
     s_page = PAGE_FOCUS;
     s_set_active = 0;
+    s_egg = 0;                           /* it would hide the alert */
     g_type_flash = 0;
-    GfxForceFullRedraw();
+    neon_redraw();
     return 1;
 }
 
@@ -347,9 +354,9 @@ void neon_settings_enter(void)
 {
     s_set_active = 1; s_set_sel = 0; s_picking = 0; s_set_last_ms = fr_millis();
     g_type_flash = 0;
-    GfxForceFullRedraw();
+    neon_redraw();
 }
-void neon_settings_leave(void)   { s_set_active = 0; GfxForceFullRedraw(); }
+void neon_settings_leave(void)   { s_set_active = 0; neon_redraw(); }
 
 /* The picker lives inside the open list, so whatever closes the list (idle
  * time-out, a page change, the focus timer) drops it without saving. */
@@ -359,21 +366,21 @@ void neon_pick_move(int dx, int dy)
 {
     s_set_last_ms = fr_millis();
     color_pick_move(dx, dy);
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
 void neon_pick_step(int dir)
 {
     s_set_last_ms = fr_millis();
     color_pick_step(dir);
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
 void neon_pick_back(void)
 {
     s_set_last_ms = fr_millis();
     if (color_pick_back()) s_picking = 0;
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
 /* Fn+Enter in the list or the picker. */
@@ -386,12 +393,12 @@ void neon_settings_press(void)
             else                            g_clock_fg = color_pick_value();
             s_picking = 0;
         }
-        GfxForceFullRedraw();
+        neon_redraw();
     } else if (s_set_sel < 2) {              /* Text, Background */
         s_set_last_ms = fr_millis();
         color_pick_open(s_set_sel == 1, g_clock_fg, g_clock_bg);
         s_picking = 1;
-        GfxForceFullRedraw();
+        neon_redraw();
     } else {
         neon_settings_change(+1);
     }
@@ -401,7 +408,7 @@ void neon_settings_move(int dir)
 {
     s_set_last_ms = fr_millis();
     s_set_sel = (u8)((s_set_sel + (dir > 0 ? 1 : SET_ROWS - 1)) % SET_ROWS);
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
 /* Step i through 0..n-1, wrapping, in direction dir (+1 / -1). */
@@ -446,15 +453,15 @@ void neon_settings_change(int dir)
     case 7: g_wpm_avg_hours = g_wpm_avg_hours > 1u ? 1u : 24u; break;
     default: if (dir > 0) s_set_active = 0; break;   /* "Done": step out */
     }
-    GfxForceFullRedraw();
+    neon_redraw();
 }
 
-void neon_alert_fndel(int on) { s_alert_fndel = on ? 1u : 0u; GfxForceFullRedraw(); }
+void neon_alert_fndel(int on) { s_alert_fndel = on ? 1u : 0u; neon_redraw(); }
 
 /* Dismiss a finished timer. */
 void neon_alert_ack(void)
 {
-    if (s_focus == FOCUS_DONE) { s_focus = FOCUS_IDLE; GfxForceFullRedraw(); }
+    if (s_focus == FOCUS_DONE) { s_focus = FOCUS_IDLE; neon_redraw(); }
 }
 
 /* The settings list in a lighter cut than the rest: Montserrat at 24 px
@@ -981,7 +988,7 @@ static int neon_tick(void *data)
 {
     NeonState *s = (NeonState *)data;
     u8 leet = leet_now();
-    if (leet != s_leet) { s_leet = leet; GfxForceFullRedraw(); return 1; }
+    if (leet != s_leet) { s_leet = leet; neon_redraw(); return 1; }
     if (s_egg) {
         g_type_flash = 0;
         u8 ph = (u8)((fr_millis() / 600u) & 1u);
@@ -996,14 +1003,14 @@ static int neon_tick(void *data)
         s_rec_kind = (rec & STATS_REC_DAY) ? STATS_REC_DAY : STATS_REC_HOUR;
         s_rec_until = now + RECORD_SHOW_MS;
         g_type_flash = 0;
-        GfxForceFullRedraw();
+        neon_redraw();
         return 1;
     }
     if (s_rec_kind) {
         g_type_flash = 0;
         if (s_page != PAGE_CLOCK || (s32)(now - s_rec_until) >= 0) {
             s_rec_kind = 0;
-            GfxForceFullRedraw();
+            neon_redraw();
             return 1;
         }
         return 0;
@@ -1011,7 +1018,7 @@ static int neon_tick(void *data)
 
     if (s_set_active && s_page == PAGE_SET && now - s_set_last_ms >= (s_picking ? PICK_IDLE_MS : SET_IDLE_MS)) {
         s_set_active = 0;
-        GfxForceFullRedraw();
+        neon_redraw();
         return 1;
     }
 
@@ -1046,7 +1053,7 @@ static int neon_tick(void *data)
         int level = FLASH_STEPS;
         if (el >= hold + fade) level = 0;
         else if (el > hold) level = (int)((hold + fade - el) * FLASH_STEPS / fade);
-        if (level <= 0) { g_type_flash = 0; GfxForceFullRedraw(); return 1; }
+        if (level <= 0) { g_type_flash = 0; neon_redraw(); return 1; }
         if (level != s_flash_level) { s_flash_level = (u8)level; return 1; }
         return 0;
     }
@@ -1063,7 +1070,7 @@ static int neon_tick(void *data)
     static u8 s_badges = 0xFFu;
     u8 bs = badge_state();
     if (bs != s_badges && s_page == PAGE_CLOCK && !g_type_flash) {
-        s_badges = bs; GfxForceFullRedraw(); return 1;
+        s_badges = bs; neon_redraw(); return 1;
     }
 
     if (s_page == PAGE_FOCUS) {
@@ -1107,8 +1114,7 @@ static int neon_tick(void *data)
 }
 
 GfxScreen  s_neon_scr;
-static GfxWidget     *s_neon_widget;
-static GfxWidgetSlot  s_neon_slots[2];
+static GfxWidgetSlot  s_neon_slots[1];
 
 void build_neon(void)
 {
@@ -1117,12 +1123,13 @@ void build_neon(void)
                                  GFX_DRAW_FN(neon_draw),
                                  GFX_TICK_FN(neon_tick));
 
+    /* No border: the page covers the whole screen, so a frame would only show
+     * until the next redraw. */
     s_neon_slots[0] = (GfxWidgetSlot){ s_neon_widget, { 0, 0, LCD_W, LCD_H } };
-    s_neon_slots[1] = (GfxWidgetSlot){ make_border(),  BORDER_SLOT };
 
     s_neon_scr = (GfxScreen){
         .name = "Home",
-        .slots = s_neon_slots, .slot_count = 2,
+        .slots = s_neon_slots, .slot_count = 1,
         .clear_color = clock_bg_color(),
     };
     settings_register_screen(&s_neon_scr);

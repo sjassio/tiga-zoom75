@@ -10,11 +10,12 @@ static volatile u32         s_ridx;
 
 void kbd_event_push(u8 type, u8 code)
 {
-    u32 i = s_widx;
+    u32 i = s_widx, next = (i + 1u) % KBD_EVENT_QUEUE_SIZE;
+    if (next == s_ridx) return;     /* full: drop this one, not the whole queue */
     s_queue[i].type    = type;
     s_queue[i].code    = code;
     s_queue[i].time_ms = fr_millis();
-    s_widx = (i + 1u) % KBD_EVENT_QUEUE_SIZE;
+    s_widx = next;
 }
 
 int kbd_event_pop(kbd_event_t *out)

@@ -79,7 +79,7 @@ numbers; on the keyboard they look the same.
 - **Clock**: large time, date at the top left, battery at the top right.
   24-hour or 12-hour (AM/PM). Your own text and background colours, any colour,
   chosen on the keyboard.
-  **CAPS** and **FN** light up at the bottom right while Caps Lock is on or Fn
+  **CAPS** and **FN** light up at the bottom centre while Caps Lock is on or Fn
   is held; the bottom left shows the connection (Bluetooth 1, 2 or 3,
   2.4 GHz or USB cable). The time is set from your Mac on every load, and the app keeps it
   right in between.

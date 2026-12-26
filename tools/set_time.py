@@ -12,13 +12,10 @@ import struct
 import sys
 
 from bleak import BleakClient
-from elftools.elf.elffile import ELFFile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from display import find_display, take_board_arg  # noqa: E402
-from tiga_paths import loaded_elf  # noqa: E402
-
-CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
+from live import require_running, symbols, write  # noqa: E402
 
 
 def pack_rtc(dt):   # same packing as tweakloader's _pack_rtc
@@ -26,22 +23,16 @@ def pack_rtc(dt):   # same packing as tweakloader's _pack_rtc
             | ((dt.hour & 0x1F) << 12) | ((dt.minute & 0x3F) << 6) | (dt.second & 0x3F))
 
 
-def write_cmd(addr, data):
-    n = len(data)
-    return b"\x07" + struct.pack("H", n + 6) + struct.pack("I", addr) + struct.pack("H", n) + data
-
-
 async def main(board):
     device, board = await find_display(board)
-    with open(loaded_elf(board), "rb") as f:
-        syms = {s.name: s["st_value"] for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()
-                if s.name == "g_rtc_set_req"}
+    syms = symbols(board)
     if "g_rtc_set_req" not in syms:
         sys.exit("this build cannot set the time without a reload")
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
+        await require_running(client, syms)
         now = datetime.datetime.now()
-        await client.write_gatt_char(CHAR_W, write_cmd(syms["g_rtc_set_req"], struct.pack("<I", pack_rtc(now))))
+        await write(client, syms["g_rtc_set_req"][0], struct.pack("<I", pack_rtc(now)))
     print(f"set time {now:%Y-%m-%d %H:%M:%S}")
 
 

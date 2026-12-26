@@ -1141,7 +1141,7 @@ class _App:
                 loop.close()
                 self.root.after(0, lambda: self._on_scan_done(devices))
             except Exception as e:
-                self.root.after(0, lambda: self._finish(f"Scan failed: {e}"))
+                self.root.after(0, lambda e=e: self._finish(f"Scan failed: {e}"))
 
         threading.Thread(target=_run, daemon=True).start()
 

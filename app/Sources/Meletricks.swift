@@ -104,6 +104,9 @@ enum Mele {
                 .split(whereSeparator: \.isNewline).last.map(String.init) ?? ""
             DispatchQueue.main.async { done(tail) }
         }
+        // Empty the log first: if the helper does not start, the previous run's
+        // last line must not be read as this one's result.
+        try? Data().write(to: runnerLog)
         do { try proc.run() } catch {
             DispatchQueue.main.async { done("could not start the loader: \(error.localizedDescription)") }
         }

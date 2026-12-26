@@ -54,7 +54,7 @@ void draw_word(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg);      /* the 
 enum { ANIMAL_DOG, ANIMAL_CAT, ANIMAL_PENGUIN, ANIMAL_MALTESE, ANIMAL_DINO, ANIMAL_SCENE, ANIMAL_COUNT };
 #define PET_COUNT 4
 enum { POSE_RUN, POSE_SIT, POSE_SLEEP, POSE_SLIDE, POSE_COUNT };     /* slide: penguin only */
-enum { POSE_HEART, POSE_CLOUD, POSE_CACTUS };                        /* of ANIMAL_SCENE */
+enum { POSE_HEART, POSE_CLOUD, POSE_CACTUS, POSE_FLYER };                      /* of ANIMAL_SCENE */
 #define RUN_FRAMES 6                        /* one stride */
 enum { SIT_STILL, SIT_BLINK, SIT_LOOK };    /* frames of POSE_SIT; look: penguin only */
 enum { DINO_STILL, DINO_ROAR, DINO_HIT };   /* frames of the dino's POSE_SIT */

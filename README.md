@@ -125,7 +125,8 @@ numbers; on the keyboard they look the same.
   fills the screen, with light rays that get brighter as it grows, and a big moment
   at 25, 50, 100 and every 100 after that.
 - **Dino jump**: an endless run through the desert that gets faster and faster.
-  Jump over the cacti; day and night change places every 500 points. Fn+Enter starts it and jumps; no other key is
+  Jump over the cacti. From 250 points on there are flying reptiles too: jump over
+  the low ones and run under the high ones. Day and night change places every 500 points. Fn+Enter starts it and jumps; no other key is
   used, so playing does not type on your computer.
 - **Screensaver**: after a minute without typing the clock makes way for a
   penguin, until the next key or until the

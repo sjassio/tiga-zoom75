@@ -5,15 +5,22 @@
  * starts and jumps, everything else goes by itself. Only Fn+Enter is used, because ordinary keys would also type on the computer. */
 
 #define GROUND_Y  140
-#define DINO_X    60              /* its middle; the tail and the head do not count for a hit */
-#define DINO_HALF 12
+#define DINO_X    48              /* its middle; the tail and the head do not count for a hit */
+#define DINO_HALF 11
+#define DINO_TALL 40              /* a little less than the drawing */
 #define JUMP_V    400             /* px/s: about 60 px high, 0.6 s in the air */
 #define GRAVITY   1333            /* px/s^2 */
 #define N_OBS     3
-#define GROUND_LOOP 2080          /* px; both the sand (160) and a stride (52) fit in it */
+#define GROUND_LOOP 1440          /* px; both the sand (160) and a stride (36) fit in it */
+#define FLYERS_FROM 250u          /* score at which the first flying reptile may come */
 
 enum { G_READY, G_RUN, G_OVER };
-typedef struct { int x16, w, h, kind; } Obstacle; /* x in 1/16 px */
+/* Cactuses: small, tall, two small ones. Flying: low, to jump over, and high, to
+ * run under without a jump. */
+enum { O_SMALL, O_TALL, O_TWO, O_LOW, O_HIGH };
+typedef struct { int x16, w, h, kind; } Obstacle; /* x in 1/16 px, h = its top above the ground */
+#define FLY_LOW   2               /* how high the drawing hangs */
+#define FLY_HIGH  46
 static u8  s_state;
 static Obstacle s_obs[N_OBS];
 static int s_y16, s_v;            /* height above the ground (1/16 px), speed (px/s) */
@@ -34,8 +41,8 @@ static void place(Obstacle *o, int after16)
     /* always at least 0.95 s between two, so every one can be jumped */
     int gap = speed() * (95 + rnd(90)) / 100;
     o->x16 = after16 + gap * 16;
-    static const u8 SIZE[3][2] = { { 14, 20 }, { 18, 28 }, { 27, 20 } };
-    o->kind = rnd(3);                 /* small, tall, two small ones */
+    static const u8 SIZE[5][2] = { { 14, 20 }, { 18, 28 }, { 27, 20 }, { 24, 26 }, { 24, 70 } };
+    o->kind = rnd(s_score >= FLYERS_FROM ? 5 : 3);
     o->w = SIZE[o->kind][0];
     o->h = SIZE[o->kind][1];
 }
@@ -59,7 +66,8 @@ static int hit(void)
     int bottom = s_y16 / 16;
     for (int i = 0; i < N_OBS; i++) {
         int x = s_obs[i].x16 / 16;
-        if (x < DINO_X + DINO_HALF && x + s_obs[i].w > DINO_X - DINO_HALF && bottom < s_obs[i].h - 3)
+        if (x < DINO_X + DINO_HALF && x + s_obs[i].w > DINO_X - DINO_HALF && bottom < s_obs[i].h - 3
+            && (s_obs[i].kind != O_HIGH || bottom + DINO_TALL > FLY_HIGH + 8))
             return 1;
     }
     return 0;
@@ -163,13 +171,17 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         for (int x = SAND[i][0] - s_way16 / 16 % 160; x < LCD_W; x += 160)
             GfxFillRect(fb, x, GROUND_Y + SAND[i][1], SAND[i][2], 2, dim);
 
-    for (int i = 0; i < N_OBS && s_state != G_READY; i++)
-        obs[i] = animal_draw(fb, ANIMAL_SCENE, POSE_CACTUS, s_obs[i].kind,
-                             s_obs[i].x16 / 16 + s_obs[i].w / 2, GROUND_Y, bg);
+    for (int i = 0; i < N_OBS && s_state != G_READY; i++) {
+        const Obstacle *o = &s_obs[i];
+        int fly = o->kind >= O_LOW;
+        obs[i] = animal_draw(fb, ANIMAL_SCENE, fly ? POSE_FLYER : POSE_CACTUS, fly ? (int)(s_ms / 70u) : o->kind,
+                             o->x16 / 16 + o->w / 2,
+                             GROUND_Y - (o->kind == O_HIGH ? FLY_HIGH : fly ? FLY_LOW : 0), bg);
+    }
     int still = s_state != G_RUN || s_y16 > 0;
     dino = animal_draw(fb, ANIMAL_DINO, still ? POSE_SIT : POSE_RUN,
                        s_state == G_OVER ? DINO_HIT : s_state == G_READY ? DINO_STILL
-                           : still ? DINO_ROAR : s_way16 / 16 * 3 / 26,    /* as fast as the ground */
+                           : still ? DINO_ROAR : s_way16 / 16 / 6,         /* as fast as the ground */
                        DINO_X, GROUND_Y - (s_state == G_READY ? 0 : s_y16 / 16), bg);
 
     /* the score blinks for a moment at every 100 */

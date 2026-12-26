@@ -111,9 +111,12 @@ class Art:
         white = ImageChops.darker(r, b).point(lambda v: 255 if v > 218 else 0)
         self.paint(ImageChops.multiply(ImageChops.subtract(al, inner), white), colour)
 
-    def done(self, rim=None):
+    def done(self, rim=None, size=None):
         if rim:
             self.rim(rim)
+        if size:
+            self.w, self.h = size
+            self.img = self.img.convert("RGBa").resize((self.w * S, self.h * S), Image.BOX).convert("RGBA")
         a = np.asarray(self.img, float)
         al = a[..., 3:] / 255
         def small(v):
@@ -474,133 +477,194 @@ def penguin_slide():
 
 # ---- Maltese -----------------------------------------------------------------
 
-MAL = dict(base="FFFFFF", dark="CBD2E0", mid="E6EAF2", far="B4BCCD", eye="1D1B1E", bow="F0407A", knot="B9235A")
+MAL = dict(base="FFFDF8", dark="CDC8C6", mid="EFEBE7", soft="DDD8D4", far="C9C3C0", warm="F0D9BC", tan="D9B48C",
+           smudge="8F8580", eye="1B181A")
 
 
-def strands(a, lines, inside, width=.7, colour=None):
-    for l in lines:
-        a.paint(a.tube([(*q, width) for q in l]), colour or MAL["dark"], inside)
+def curly(a, pts, seed, bump=3.2, step=5.2):
+    """A tube with a woolly outline: small curls all along its edge."""
+    rng = np.random.default_rng(seed)
+    c = curve(pts)
+    m, d = a.mask()
+    walked = 0
+    for p, q in zip(c, c[1:]):
+        walked += math.hypot(q[0] - p[0], q[1] - p[1])
+    n = max(2, round(walked / step))
+    line = [c[round(i * (len(c) - 1) / n)] for i in range(n + 1)]
+    for i, (x, y, r) in enumerate(line):
+        around = max(7, round(2 * math.pi * r / step))
+        for k in range(around):
+            t = 2 * math.pi * (k + .5 * (i % 2)) / around
+            b = bump * (.75 + .5 * rng.random())
+            e = r - bump * .55
+            ox, oy = (x + e * math.cos(t)) * S, (y + e * math.sin(t)) * S
+            d.ellipse((ox - b * S, oy - b * S, ox + b * S, oy + b * S), fill=255)
+    return union(m, a.tube([(x, y, r - bump * .4) for x, y, r in pts]))
+
+
+def curls(a, inside, x0, y0, x1, y1, seed, gap=10.5):
+    """Wavy locks drawn in the coat, some darker than others."""
+    rng = np.random.default_rng(seed)
+    y, row = y0, 0
+    while y < y1:
+        x = x0 + (gap / 2 if row % 2 else 0)
+        while x < x1:
+            cx, cy = x + rng.uniform(-2.5, 2.5), y + rng.uniform(-2, 2)
+            way, long, lean = rng.choice((-1, 1)), rng.uniform(5, 8), rng.uniform(-2, 1)
+            a.paint(a.tube([(cx, cy - long / 2, .3), (cx + way * 1.9 + lean * .3, cy - long / 5, .75),
+                            (cx - way * .9 + lean * .7, cy + long / 5, .8), (cx + way * 1.6 + lean, cy + long / 2, .3)]),
+                    MAL["dark" if rng.random() < .45 else "soft"], inside)
+            x += gap
+        y += gap * .62
+        row += 1
+
+
+def lock(a, pts, colour, inside=None):
+    return a.paint(a.tube(pts), colour, inside)
+
+
+def maltese_ear(a, x, y, side, flap, far=False):
+    """Long wavy hair that hangs from the side of the head; side = -1 left, 1 right."""
+    C, s = MAL, side
+    f = flap * .8
+    tips = [(17, 19), (21, 16.5), (24.5, 12.5), (13.5, 17)]
+    hair = [a.tube([(x + s * 9, y - 10, 5), (x + s * (16 + f), y - 4, 6), (x + s * (tx - 1 + f * 1.3), y + ty - 9, 5),
+                    (x + s * (tx + 1.5 + f * 1.8), y + ty - 2, 2.6), (x + s * (tx - .5 + f * 2), y + ty + 2, .8)]) for tx, ty in tips]
+    ear = union(*hair)
+    a.paint(ear, C["mid"] if far else C["base"])
+    a.shade(ear, C["dark"], 0, 1.4)
+    for tx, ty in ((13, 13), (17, 14), (21, 9)):
+        lock(a, [(x + s * (tx - 3), y - 8, .4), (x + s * (tx + f), y - 1, .75), (x + s * (tx - 1.5 + f), y + 5, .75),
+                 (x + s * (tx + 1 + f * 1.6), y + ty, .35)], C["dark"], ear)
+    return ear
 
 
 def maltese_head(a, x, y, shut=False, flap=0, tongue=False):
+    """Drawn after a real one: messy fringe, dark eyes, warm muzzle, serious look."""
     C = MAL
-    far = a.tube([(x + 11, y - 8, 5), (x + 17 + flap, y + 1, 6), (x + 16 + flap * 1.6, y + 13, 4.6), (x + 14 + flap * 2, y + 19, 2)])
-    a.paint(far, C["mid"])
-    a.shade(far, C["dark"], 1.4, 0)
-    head = a.tube([(x - 4, y - 1, 14.5), (x + 4, y - 1, 14.5)])
-    beard = a.patch([(x - 7, y + 4), (x + 6, y - 1), (x + 18, y + 4), (x + 17, y + 13), (x + 12, y + 19),
-                     (x + 9, y + 16.5), (x + 5, y + 21), (x + 1, y + 16.5), (x - 4, y + 18), (x - 8, y + 11)])
+    maltese_ear(a, x + 5, y, 1, flap, far=True)
+    skull = curly(a, [(x - 5, y - 2, 16), (x + 6, y - 2, 16)], 5, 2.6)
+    a.paint(skull, C["base"])
+    maltese_ear(a, x - 2, y, -1, flap)
+    chin = curly(a, [(x - 1, y + 9, 8.5), (x + 10, y + 9, 8.5)], 8, 2.6, 4.4)
+    a.shade(chin, C["dark"], 0, 1.8)
+    a.paint(chin, C["base"])
+    a.shade(chin, C["dark"], 0, 1.3)
+    a.paint(a.oval(x + 5, y + 13, 8, 4), C["warm"], chin)
+    for px in (-3, 13):                                       # the shadow around the eyes
+        a.paint(a.oval(x + px, y + 1.4, 4.7, 4), C["dark"])
+        a.paint(a.oval(x + px + (1 if px < 0 else -1), y + 2, 3.6, 3.2), C["smudge"])
+    a.paint(a.oval(x + 5, y + 5, 4.6, 5), C["base"])          # bridge of the nose
+    eye(a, x - 2.4, y + 1.2, 2.9, 3, None, shut, C["eye"])
+    eye(a, x + 12.4, y + 1.2, 2.8, 3, None, shut, C["eye"])
+    muzzle = union(a.oval(x + .5, y + 9.4, 5.6, 4.4, -12), a.oval(x + 9.5, y + 9.4, 5.6, 4.4, 12))
+    a.paint(muzzle, C["base"])
+    for s, bx in ((-1, .5), (1, 9.5)):
+        for k in (0, 2.4):
+            lock(a, [(bx + x + s * 1, y + 8 + k, .3), (bx + x + s * 4, y + 9.4 + k, .55), (bx + x + s * 6, y + 12 + k, .3)], C["warm"], muzzle)
     if tongue:
-        a.paint(a.tube([(x + 6, y + 9, 2), (x + 6, y + 13, 2.4)]), "F0707C")
-    a.paint(head, C["base"])
-    a.paint(a.oval(x + 5, y + 8, 14, 13), C["mid"], union(beard, head))
-    a.paint(beard, C["base"])
-    a.shade(beard, C["dark"], 0, 1.4)
-    strands(a, [[(x - 3, y + 9), (x - 4, y + 13), (x - 4, y + 17)], [(x + 1, y + 11), (x + 1, y + 15)],
-                [(x + 10, y + 11), (x + 11, y + 14), (x + 11, y + 17)], [(x + 14, y + 8), (x + 15, y + 12)]], beard)
-    strands(a, [[(x + 3, y - 15), (x - 3, y - 11), (x - 7, y - 5)], [(x + 4, y - 15), (x + 1, y - 10), (x - 1, y - 6)],
-                [(x + 6, y - 15), (x + 11, y - 11), (x + 13, y - 7)]], head)
-    eye(a, x - 1, y + .5, 3, 3.5, None, shut, C["eye"])
-    eye(a, x + 12, y + .5, 2.8, 3.5, None, shut, C["eye"])
-    a.paint(a.oval(x + 6.5, y + 5.4, 3.3, 2.5), C["eye"])
-    a.paint(a.oval(x + 7.3, y + 4.6, 1, .6), "8F8B95")
-    if not tongue:
-        for d in (-1, 1):
-            a.paint(a.tube([(x + 6.5, y + 8, .5), (x + 6.5 + d * 2, y + 10, .55), (x + 6.5 + d * 4, y + 9.4, .4)]), "6D6673")
-    else:
-        a.paint(a.tube([(x + 6.3, y + 10, 1.9), (x + 6.3, y + 13, 2.2)]), "F0707C")
-        a.paint(a.tube([(x + 2, y + 9.4, .5), (x + 6.5, y + 9, .6), (x + 11, y + 9.4, .5)]), "6D6673")
-    ear = a.tube([(x - 11, y - 8, 6), (x - 16 - flap, y + 1, 7.5), (x - 16 - flap * 1.6, y + 14, 6), (x - 14 - flap * 2, y + 22, 2.4)])
-    a.paint(ear, C["base"])
-    a.shade(ear, C["dark"], 1.8, 0)
-    strands(a, [[(x - 13, y - 6), (x - 17 - flap, y + 4), (x - 16 - flap * 1.8, y + 19)],
-                [(x - 16, y - 3), (x - 21 - flap, y + 5), (x - 20 - flap * 1.8, y + 14)]], ear)
-    tuft = a.patch([(x + 2, y - 15), (x - 5, y - 23), (x + 1, y - 22), (x + 4, y - 27), (x + 7, y - 22), (x + 13, y - 22), (x + 6, y - 15)])
-    a.paint(tuft, C["base"])
-    a.shade(tuft, C["dark"], 1.2, 0)
-    for d in (-1, 1):
-        bow = a.corner([(x + 4, y - 15.5), (x + 4 + d * 8, y - 19.5), (x + 4 + d * 8, y - 11.5)], 1.2)
-        a.paint(bow, C["bow"])
-        a.shade(bow, C["knot"], 0, 1.2)
-    a.paint(a.oval(x + 4, y - 15.5, 2.4, 2.4), C["knot"])
+        a.paint(a.tube([(x + 5, y + 13, 2.3), (x + 5.3, y + 17, 2.4)]), "F0808A")
+    a.paint(a.tube([(x + .8, y + 13.4, .5), (x + 3, y + 13, .8), (x + 5, y + 12.6, .9), (x + 7, y + 13, .8), (x + 9.2, y + 13.4, .5)]), "4A3B38")
+    a.paint(a.tube([(x + 5, y + 9, .5), (x + 5, y + 12.4, .5)]), C["smudge"])
+    a.paint(union(a.oval(x + 5, y + 6.6, 3.8, 2.7), a.oval(x + 5, y + 8.2, 2.4, 2)), C["eye"])
+    a.paint(a.oval(x + 5.6, y + 5.4, 1.5, .7), "8A858C")
+    # the fringe: locks from the crown over the brows, and tufts that stick up
+    for tx, ty, bend in ((-12, -17, -4), (-5, -20, -5), (3, -21, -5), (10, -20, -4), (15, -17, 3)):
+        a.paint(a.tube([(x + tx * .7, y - 13, 5), (x + tx, y + ty * .88, 3.4), (x + tx + bend, y + ty - 1, .9)]), C["base"])
+    for x0, x1, x2, y2 in ((1, -6, -9, -2.6), (2, -2, -4, -3.4), (3, 3, 1.5, -2.6), (4, 9, 11, -3.4), (5, 14, 17, -2.4)):
+        l = a.tube([(x + x0, y - 16, 2), (x + x1, y - 10, 3), (x + x2, y + y2 - 1, .9)])
+        a.shade(l, C["dark"], 0, .9)
+        a.paint(l, C["base"])
+    for x0, x1, x2 in ((0, -7, -12), (1, -3, -6), (3, 5, 5.5), (5, 11, 14), (6, 15, 20)):
+        lock(a, [(x + x0, y - 17, .3), (x + x1, y - 12, .65), (x + x2, y - 6, .3)], C["dark"], skull)
 
 
-def coat_hem(x0, x1, y, n, swing, depth=5):
-    """Points along the bottom of a long coat, right to left, in locks of hair."""
-    pts = []
-    for i in range(n):
-        x = x1 + (x0 - x1) * (i + .5) / n
-        half = (x1 - x0) / n / 2
-        pts += [(x + half * .9, y - depth), (x + swing * (1 + .3 * math.sin(i * 2)), y + 1.2 * math.sin(i * 1.7))]
-    return pts + [(x0, y - depth)]
+def maltese_leg(a, pts, foot, near, seed):
+    C = MAL
+    leg = curly(a, pts, seed, 2, 4)
+    toe = curly(a, [(foot[0], foot[1], 4.2), (foot[0] + 4, foot[1] + .3, 3.9)], seed + 1, 1.6, 3.4)
+    m = union(leg, toe)
+    a.paint(m, C["base"] if near else C["far"])
+    a.shade(m, C["dark"] if near else "AAA3A1", -1.2, 1)
+    if near:
+        curls(a, leg, pts[0][0] - 5, pts[0][1], pts[0][0] + 8, foot[1] - 4, seed + 2, 6.5)
 
 
 def maltese_tail(a, x, y, wag):
     C = MAL
-    t = a.tube([(x + 4, y + 4, 5), (x - 4, y - 8, 7), (x + 1 + wag, y - 19, 7.5), (x + 13 + wag * 1.5, y - 20, 6), (x + 21 + wag * 2, y - 11, 3)])
+    t = curly(a, [(x + 3, y + 3, 5), (x - 5, y - 7, 6.5), (x - 3 + wag, y - 18, 7), (x + 7 + wag * 1.6, y - 23, 5.5), (x + 14 + wag * 2, y - 18, 3)], 31, 2.6)
     a.paint(t, C["base"])
-    a.shade(t, C["dark"], -1.6, 1.4)
-    strands(a, [[(x - 2, y - 3), (x + 1 + wag, y - 15), (x + 13 + wag * 1.5, y - 17), (x + 20 + wag * 2, y - 10)],
-                [(x - 7, y - 7), (x - 3 + wag, y - 20), (x + 11 + wag * 1.5, y - 23)]], t)
+    a.shade(t, C["dark"], -1.2, 1.2)
+    curls(a, t, x - 13, y - 26, x + 16, y + 4, 32, 7)
 
 
 def maltese_run(ph):
     C, a = MAL, Art(150, 98)
-    bob = 1.4 * math.cos(4 * math.pi * ph)
-    y, wag, swing = 60 + bob, math.sin(2 * math.pi * ph), 2.6 * math.sin(4 * math.pi * ph) - 2
-    for near in (0, 1):
-        for i, hx in enumerate((48, 88)):
-            fx, fy = stride(ph + (.5 if (i == 0) == bool(near) else 0), 11, 8)
-            paw = a.tube([(hx + 5 * (1 - near) + fx * .6, 82, 5), (hx + 5 * (1 - near) + fx, 92 + fy, 4.6)])
-            toe = a.oval(hx + 5 * (1 - near) + fx + 2.4, 93.4 + fy, 6.6, 4)
-            a.paint(union(paw, toe), C["mid"] if near else C["far"])
-            a.shade(toe, C["dark"] if near else "98A1B5", 0, 1.2)
-    body = a.tube([(42, y, 14), (62, y, 14), (88, y - 2, 15)])
-    coat = union(body, a.patch([(29, y), (40, y - 10), (90, y - 10), (104, y)] + coat_hem(31 + swing, 103 + swing, 88 + bob, 7, swing)))
-    a.paint(coat, C["base"])
-    a.shade(coat, C["dark"], 0, 2)
-    strands(a, [[(x + 3, y - 6 + abs(66 - x) * .1), (x, y + 8), (x + swing, 86)] for x in range(37, 104, 11)], coat)
-    strands(a, [[(36, y - 9), (62, y - 11), (88, y - 11)]], coat)
-    maltese_tail(a, 32, y - 6, wag * 2)
-    a.paint(a.oval(101, y - 4, 14, 17), C["mid"], coat)
-    maltese_head(a, 106, y - 18 - bob * .4, flap=1 + 1.6 * math.cos(4 * math.pi * ph + 1), tongue=True)
+    bob = 1.5 * math.cos(4 * math.pi * ph)
+    y, wag = 62 + bob, math.sin(2 * math.pi * ph)
+    def legs(near):
+        for i, (hx, hy, bend) in enumerate(((46, y + 6, -1), (88, y + 7, 1))):
+            hx += 0 if near else 6
+            fx, fy = stride(ph + (.5 if (i == 0) == near else 0) + i * .06, 13, 9)
+            h, k, f = leg_points((hx, hy), (hx + fx, 92 + fy), 13, 15, bend)
+            maltese_leg(a, [(*h, 9 if i == 0 else 8), (*k, 6.4), (*f, 5)], (f[0] + 1, f[1] + 1.2), near, 40 + 10 * i)
+    legs(False)
+    maltese_tail(a, 34, y - 6, wag * 2)
+    body = curly(a, [(44, y, 15.5), (58, y + 1, 15), (74, y + 1, 15), (90, y - 1, 16.5)], 21)
+    chest = curly(a, [(94, y - 6, 14), (101, y - 13, 12)], 22)
+    m = union(body, chest)
+    a.paint(m, C["base"])
+    a.shade(m, C["dark"], -.6, 2)
+    curls(a, m, 31, y - 13, 108, y + 15, 23)
+    legs(True)
+    a.paint(a.oval(104, y - 6, 17, 7), C["soft"], m)
+    maltese_head(a, 106, y - 23 - bob * .4, flap=1 + 1.6 * math.cos(4 * math.pi * ph + 1), tongue=True)
     return a.done(rim=C["dark"])
 
 
 def maltese_sit(blink):
     C, a = MAL, Art(150, 98)
-    maltese_tail(a, 42, 76, blink * 3)
-    body = a.tube([(62, 78, 18), (68, 64, 17), (76, 52, 13)])
-    coat = union(body, a.patch([(45, 72), (60, 54), (80, 48), (93, 62)] + coat_hem(42, 94, 94, 5, 0)))
-    a.paint(coat, C["base"])
-    a.shade(coat, C["dark"], -1, 2)
-    strands(a, [[(66, 50), (54, 66), (48, 90)], [(70, 54), (62, 72), (59, 92)], [(75, 58), (71, 76), (70, 92)],
-                [(82, 58), (82, 76), (81, 92)], [(88, 60), (90, 76), (90, 90)]], coat)
-    for x in (72, 86):
-        toe = a.oval(x, 93.4, 7.4, 4.2)
-        a.paint(toe, C["base"])
-        a.shade(toe, C["dark"], 0, 1.3)
-        a.shade(toe, C["dark"], 0, -.8)
-    a.paint(a.oval(80, 50, 17, 12), C["mid"], coat)
-    maltese_head(a, 78, 35, shut=blink)
+    t = curly(a, [(50, 88, 6), (38, 91, 5.6), (28 - blink, 86 - blink * 3, 5.2), (24 - blink, 78 - blink * 5, 3.4)], 51, 2.4)
+    a.paint(t, C["base"])
+    a.shade(t, C["dark"], 0, 1.6)
+    curls(a, t, 22, 76, 50, 95, 52, 7)
+    maltese_leg(a, [(88, 70, 7), (90, 82, 5.6), (90, 91, 5)], (91, 93), False, 53)
+    body = curly(a, [(62, 80, 17), (68, 68, 18), (76, 54, 16)], 54)
+    a.paint(body, C["base"])
+    a.shade(body, C["dark"], -1, 1.6)
+    curls(a, body, 44, 50, 94, 94, 55)
+    thigh = curly(a, [(57, 85, 11.5), (61, 86, 11.5)], 56, 2.6)
+    a.shade(thigh, C["dark"], 1.4, -1.4)
+    a.paint(thigh, C["base"])
+    a.shade(thigh, C["dark"], .8, -1)
+    curls(a, thigh, 48, 78, 70, 94, 57)
+    toe = curly(a, [(66, 93.3, 4), (72, 93.6, 3.7)], 58, 1.6, 3.4)
+    a.paint(toe, C["base"])
+    a.shade(toe, C["dark"], .8, -.8)
+    maltese_leg(a, [(78, 68, 8.5), (79, 81, 6.4), (79, 91, 5.2)], (80, 93), True, 59)
+    a.paint(a.oval(79, 52, 18, 8), C["soft"], body)
+    maltese_head(a, 76, 33, shut=blink)
     return a.done(rim=C["dark"])
 
 
 def maltese_sleep(breath):
     C, a = MAL, Art(150, 98)
     b = breath * 1.6
-    body = a.tube([(50, 78 - b / 2, 18 + b / 2), (66, 74 - b, 21 + b), (86, 80 - b / 2, 16 + b / 2)])
-    coat = union(body, a.patch([(33, 78), (50, 62), (84, 62), (100, 78)] + coat_hem(28, 102, 96, 7, 0, 4)))
-    a.paint(coat, C["base"])
-    a.shade(coat, C["dark"], -1, 2)
-    strands(a, [[(62, 55 - b), (48, 64 - b), (38, 90)], [(66, 56 - b), (57, 70 - b), (50, 93)], [(70, 56 - b), (68, 74), (63, 94)],
-                [(74, 57 - b), (79, 72), (77, 92)]], coat)
-    t = a.tube([(38, 86, 7), (28, 90, 6), (18, 93, 3.4)])
+    t = curly(a, [(40, 87, 6), (28, 91, 5.4), (18, 92, 3.6)], 61, 2.4)
     a.paint(t, C["base"])
     a.shade(t, C["dark"], 0, 1.4)
-    a.paint(a.oval(98, 80, 20, 17), C["mid"], coat)
-    a.paint(a.oval(116, 93.5, 9, 4), C["base"])
-    maltese_head(a, 98, 76, shut=True)
+    body = curly(a, [(48, 80 - b / 2, 16.5 + b / 2), (64, 76 - b, 20 + b), (84, 81 - b / 2, 15.5 + b / 2)], 62)
+    a.paint(body, C["base"])
+    a.shade(body, C["dark"], -1, 1.8)
+    curls(a, body, 34, 60 - b, 98, 95, 63)
+    thigh = curly(a, [(47, 87, 9.5), (52, 88, 9)], 64, 2.4)
+    a.paint(thigh, C["base"])
+    a.shade(thigh, C["dark"], .9, -1.1)
+    a.paint(a.oval(97, 81, 24, 17), C["soft"], body)
+    paw = curly(a, [(104, 93.6, 4), (122, 93.8, 3.8)], 65, 1.6, 3.4)
+    a.paint(paw, C["base"])
+    a.shade(paw, C["dark"], 0, 1)
+    maltese_head(a, 97, 77, shut=True)
     return a.done(rim=C["dark"])
 
 
@@ -671,7 +735,30 @@ def dino(ph=0, run=True, jaw=.35, hit=False):
     a.paint(arm, C["dark"])
     a.paint(a.oval(64.4, 34.6 + b, 1.2, .9), C["claw"])
     leg(1)
-    return a.done()
+    return a.done(size=(64, 46))
+
+
+def pterosaur(ph):
+    """The flying reptile of the game; it comes from the right, so it looks left."""
+    skin, dark, wing, far = "B0703F", "7C4A27", "D99A5B", "8A5530"
+    a = Art(48, 44)
+    up = math.cos(2 * math.pi * ph)
+    y = 23 + up * 1.5
+    def flap(x, main, bone):
+        tip = (x + 11 + 3 * abs(up), y - 17 * up)
+        mid = (x + 3, y - 9 * up)
+        a.paint(a.patch([(x - 4, y - 1), mid, tip, (x + 11, y - 6 * up), (x + 9, y + 1)]), main)
+        a.paint(a.tube([(x - 4, y - 1, 1.5), (*mid, 1.3), (*tip, .6)]), bone)
+    flap(24, far, dark)
+    a.paint(a.tube([(36, y + 1, .7), (30, y + 1, 2.4), (22, y, 4), (16, y - 2, 2.8), (12, y - 4, 2.4)]), skin)
+    a.paint(a.tube([(37, y + 3, .6), (31, y + 2.5, 1)]), dark)
+    a.paint(a.corner([(12, y - 6.5), (22, y - 11), (15, y - 3.5)], .7), "E2543E")       # crest
+    a.paint(a.oval(11.5, y - 4.4, 3.6, 3), skin)
+    a.paint(a.corner([(10, y - 5.6), (10.5, y - 2.4), (1, y - 1.6)], .7), "F0C060")       # beak
+    a.paint(a.oval(11.4, y - 5, 1.1, 1.1), "FFFFFF")
+    a.paint(a.oval(11, y - 5, .6, .8), "1E2A1A")
+    flap(21, wing, skin)
+    return a.done(size=(36, 33))
 
 
 # ---- scenery -----------------------------------------------------------------
@@ -731,7 +818,8 @@ def poses():
         "MALTESE": {"RUN": loop(maltese_run, 6), "SIT": [maltese_sit(0), maltese_sit(1)],
                     "SLEEP": [maltese_sleep(0), maltese_sleep(1)]},
         "DINO": {"RUN": loop(dino, 6), "SIT": [dino(run=False, jaw=.1), dino(run=False, jaw=1), dino(run=False, jaw=.7, hit=True)]},
-        "SCENE": {"HEART": [heart()], "CLOUD": [cloud()], "CACTUS": [cactus(i) for i in range(3)]},
+        "SCENE": {"HEART": [heart()], "CLOUD": [cloud()], "CACTUS": [cactus(i) for i in range(3)],
+                  "FLYER": loop(pterosaur, 6)},
     }
 
 

@@ -323,10 +323,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openLog() { NSWorkspace.shared.open(Mele.runnerLog) }
 
-    @objc private func loadOwnScreen() {
+    @objc private func loadOwnScreen() { reloadScreen(onlyIfStock: false) }
+
+    /// `onlyIfStock`: leave a keyboard alone that still runs our screen (it was
+    /// out of reach, not switched off). Reloading it would ask on the keyboard.
+    private func reloadScreen(onlyIfStock: Bool) {
         guard !meleBusy else { lastResult = "Busy — try again in a moment"; return }
         meleBusy = true
-        lastResult = "Loading screen… (can take a minute)"
+        lastResult = "Loading screen… (press Fn+Enter if the keyboard asks)"
         // Don't let advertising changes during the load retrigger auto-reload.
         presenceWatcher?.suppressUntil = Date().addingTimeInterval(150)
         // Settings may have been changed on the keyboard's own settings page:
@@ -334,6 +338,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Mele.getVars { [weak self] vars, stats in
             self?.adopt(vars)
             if let stats { self?.statsBlob = stats }
+            if onlyIfStock, !vars.isEmpty {
+                guard let self else { return }
+                self.meleBusy = false
+                self.lastResult = "Screen is already running"
+                self.presenceWatcher?.suppressUntil = Date().addingTimeInterval(30)
+                self.flushColors()
+                self.flushVars()
+                return
+            }
             self?.loadScreenNow()
         }
     }
@@ -420,7 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let self, !self.meleBusy else { return }
                 log("\(board.title) appeared — reloading screen")
                 self.switchBoard(to: board)
-                self.loadOwnScreen()
+                self.reloadScreen(onlyIfStock: true)
             }
             presenceWatcher = w
         }

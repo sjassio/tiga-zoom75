@@ -66,6 +66,7 @@ numbers; on the keyboard they look the same.
   - [Keys at a glance](#keys-at-a-glance)
   - [Settings on the keyboard](#settings-on-the-keyboard)
   - [The Mac app (optional)](#the-mac-app-optional)
+  - [Confirm a new load on the keyboard](#confirm-a-new-load-on-the-keyboard)
   - [After switching the keyboard off](#after-switching-the-keyboard-off)
 - [Troubleshooting](#troubleshooting)
 - [Uninstall](#uninstall)
@@ -293,11 +294,35 @@ What the menu offers:
 | **Fade Effect** | How long a key stays on screen, or off to let it disappear without fading |
 | **Sync Time Now** | Set the keyboard's clock to the Mac's time (also done every 6 hours) |
 | **Reload Screen** | Load the screen onto the keyboard (after switching it on) |
-| **Reload Automatically on Connect** | Load it by itself whenever the keyboard shows up |
+| **Reload Automatically on Connect** | Load it by itself whenever the keyboard shows up with its original screen |
 
 Before reloading, the app reads the settings you changed on the keyboard, so
 changes made on either side are kept. It also saves your typing stats every
 half hour and puts them back after a reload, so your records survive.
+
+### Confirm a new load on the keyboard
+
+![Load a new screen?](docs/screens/load-question.png)
+
+While this screen is running, loading a screen over it has to be confirmed on
+the keyboard. The display asks **Load a new screen?**:
+
+- **Fn+Enter** allows it. This counts only for the Mac that asked, for 5 minutes
+  at most.
+- **Esc**, or no answer within 30 seconds, refuses it. The display then does not
+  ask again for a minute.
+
+You see it when you choose **Reload Screen** in the app or run the installer or
+**Load Tiga Screen** while this screen is up. Changing settings, syncing the time
+and saving your stats go on without asking. If you switched the screen off with
+Fn+Del, switch it on first: the keyboard sends no keys to the display then.
+
+The question is part of this screen, not of the keyboard's own firmware. After
+switching the keyboard off and on, the original screen is back, and that one loads
+without asking.
+
+After each load the installer shows `Load check: on`. If it says `not available on
+this keyboard`, the screen works as usual but does not ask.
 
 ### After switching the keyboard off
 
@@ -328,6 +353,10 @@ keyboard, or the keyboard's own firmware is a version that no build fits yet. `b
 install.sh --check` reads (and only reads) from the keyboard and reports which
 build fits. The two keyboards need different builds, and the wrong one would
 freeze the screen, so the loader checks before it writes anything.
+
+**"Refused, nothing was written: it was not allowed on the keyboard".** The display
+asked **Load a new screen?** and got Esc or no answer. Wait a minute, try again
+and press Fn+Enter on the keyboard. Switching the keyboard off and on also works.
 
 **The screen froze or shows nothing.** Switch the keyboard off and on. You get
 the original screen back; load this one again.
@@ -398,6 +427,12 @@ glyphs are pre-rendered on the Mac (the display is far too slow to scale fonts)
 by `tools/gen_type_rle.py`, which writes `firmware/app/screens/type_rle.c`.
 `tools/gen_clock_bold.py` makes the bold clock digits.
 See [firmware/README.md](firmware/README.md) for how meletricks works.
+
+The question before a load is `firmware/app/load_guard.c`, and the loader's side of
+it `firmware/tools/TweakLoader/access.py`. A new setting that the Mac tools read or
+write must be added to `RULES` in `load_guard.c`. Test it on the real builds, without
+a keyboard, with `python3 tools/emu/guardtest.py build/zoom*/meletricks.elf` in
+`firmware/` (needs `unicorn` and `pyelftools`).
 
 **Mac app.** Needs the Xcode Command Line Tools (`xcode-select --install`).
 

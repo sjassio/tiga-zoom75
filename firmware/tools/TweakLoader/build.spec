@@ -23,6 +23,7 @@ a = Analysis(
         # Bundle reloc.py as a plain data file so it's importable at runtime.
         ("reloc.py", "."),
         ("boards.py", "."),
+        ("access.py", "."),
     ],
     hiddenimports=[
         # bleak's Windows BLE backend is loaded dynamically.

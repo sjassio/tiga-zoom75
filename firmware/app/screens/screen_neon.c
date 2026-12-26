@@ -8,6 +8,7 @@
 #include "wpm.h"           /* wpm_current */
 #include "timer.h"         /* fr_millis */
 #include "color_pick.h"
+#include "load_guard.h"
 
 /* Clock screen (landing screen).
  *
@@ -804,6 +805,26 @@ static void draw_record(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, G
                 s_rec_kind == STATS_REC_DAY ? "keys today" : "keys in 60 minutes", ink);
 }
 
+/* ---- "load a new screen?" -------------------------------------------------
+ * Covers every page while the question is open (load_guard.c). */
+static void draw_load_question(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, GfxColor bg)
+{
+    const GfxFont *mf = &font_montserrat_24, *sf = &font_montserrat_14;
+    GfxColor dim = blend565(ink, bg, 1, 2);
+    text_center(fb, mf, x0, W, y0 + 14, "Load a new screen?", ink);
+    text_center(fb, sf, x0, W, y0 + 48, "Asked over Bluetooth. Not you? Esc.", dim);
+    text_center(fb, mf, x0, W, y0 + 82, "Fn+Enter  Yes", ink);
+    text_center(fb, mf, x0, W, y0 + 112, "Esc  No", ink);
+    char t[24]; int n = 0;
+    const char *a = "No in ";
+    while (*a) t[n++] = *a++;
+    n += u2s(t + n, guard_seconds_left());
+    a = " s";
+    while (*a) t[n++] = *a++;
+    t[n] = 0;
+    text_center(fb, sf, x0, W, y0 + H - sf->line_height - 4, t, dim);
+}
+
 /* The time as HH:MM in the chosen format, the picker's sample text. */
 static void sample_time(char *b)
 {
@@ -837,6 +858,11 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     GfxColor bg  = clock_bg_color();   /* user-settable; default Near Black */
     if (s_leet) { GfxColor t = ink; ink = bg; bg = t; }
 
+    if (guard_asking()) {
+        GfxFillTile(tile, bg);
+        draw_load_question(fb, x0, y0, W, H, ink, bg);
+        return;
+    }
     if (s_egg) {                         /* hidden screen wins over every page */
         GfxFillTile(tile, bg);
         draw_type_rle(fb, EGG_TEXT, s_egg_phase ? blend565(ink, bg, 2, 3) : ink, bg);
@@ -989,6 +1015,15 @@ static int neon_tick(void *data)
     NeonState *s = (NeonState *)data;
     u8 leet = leet_now();
     if (leet != s_leet) { s_leet = leet; neon_redraw(); return 1; }
+    static u32 s_ask_shown;              /* seconds left on screen, 0 = no question */
+    u32 ask = guard_asking() ? guard_seconds_left() : 0u;
+    if (ask != s_ask_shown) {
+        s_ask_shown = ask;
+        g_type_flash = 0; s_flash_clean = 0;
+        neon_redraw();
+        return 1;
+    }
+    if (ask) return 0;
     if (s_egg) {
         g_type_flash = 0;
         u8 ph = (u8)((fr_millis() / 600u) & 1u);

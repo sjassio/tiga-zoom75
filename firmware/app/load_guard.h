@@ -1,0 +1,32 @@
+#ifndef APP_LOAD_GUARD_H
+#define APP_LOAD_GUARD_H
+
+#include "fr_types.h"
+
+/* Loading another screen over this one has to be confirmed on the keyboard.
+ *
+ * While this screen runs it stands in front of the display's Bluetooth load
+ * service. The Mac tools can always read and set the plain settings, the
+ * typing stats and the clock; everything else needs a "yes" (Fn+Enter) to the
+ * question on the screen, and that yes only counts for the connection that
+ * asked, for GUARD_OPEN_MS at most.
+ *
+ * It lives in RAM like the rest: after a power-off the original firmware is
+ * back, and that loads without asking. */
+
+#define GUARD_ASK_MS      30000u     /* no answer = no */
+#define GUARD_OPEN_MS     300000u    /* a yes lasts this long at most */
+#define GUARD_REFUSED_MS  60000u     /* after a no, do not ask again for this long */
+#define GUARD_SETTLE_MS   700u       /* the question must be up this long before a yes
+                                      * counts, so an Fn+Enter meant for a page is not one */
+
+void guard_install(void);       /* once, at start-up */
+
+/* Main loop. */
+int  guard_poll(void);          /* 1 once, when the question must come up */
+int  guard_asking(void);        /* the question is up */
+u32  guard_seconds_left(void);
+void guard_answer(int yes);
+void guard_screen_off(void);    /* cannot ask: the keyboard sends no keys now */
+
+#endif

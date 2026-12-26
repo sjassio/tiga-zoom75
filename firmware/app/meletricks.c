@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "wpm.h"
 #include "stats.h"
+#include "load_guard.h"
 #include "firmware.h"
 #include "widget_life.h"
 #include "widget_statusbar.h"
@@ -270,6 +271,11 @@ static void handle_input(void)
             press_ms = ev.time_ms;
             count_key(ev.code, ev.time_ms);   /* counts only, never the key */
 
+            if (guard_asking()) {             /* the question covers the screen */
+                if (ev.code == 0x29) guard_answer(0);               /* Esc */
+                continue;
+            }
+
             /* Seed Life only while it's the active screen; typing on
              * other screens shouldn't quietly fill the grid. 1/N drops
              * a preset, otherwise a single-cell nudge. */
@@ -367,6 +373,12 @@ static void handle_input(void)
             continue;
         }
         if (ev.type != KBD_EV_LCD) continue;
+
+        if (guard_asking()) {
+            if (ev.code == KBD_LCD_ENTER)     guard_answer(1);
+            else if (ev.code == KBD_LCD_BACK) guard_answer(0);
+            continue;
+        }
 
         u8 lcd_code = ev.code;
         if (s_input_inverted) {
@@ -589,6 +601,7 @@ FR_SETUP void app_setup(void)
     /* Land on the clock screen, with the meletricks menu underneath. */
     GfxNavTo(&s_main);
     GfxNavTo(&s_neon_scr);
+    guard_install();
 }
 
 FR_TASK(app_loop, 0x80000)
@@ -607,6 +620,16 @@ FR_TASK(app_loop, 0x80000)
         s_last_activity_ms = fr_millis();
         if (GfxCurrentScreen() != &s_neon_scr) GfxNavTo(&s_neon_scr);
         GfxForceFullRedraw();
+    }
+    if (guard_poll()) {                      /* somebody wants to load a screen: ask */
+        if (s_forced_off || s_woke_while_off) {
+            guard_screen_off();              /* Fn+Del: the keyboard sends us no keys */
+        } else {
+            if (s_asleep) { s_asleep = 0; lcd_wake(); }
+            s_last_activity_ms = fr_millis();
+            if (GfxCurrentScreen() != &s_neon_scr) GfxNavTo(&s_neon_scr);
+            GfxForceFullRedraw();
+        }
     }
     handle_input();
     sleep_tick();

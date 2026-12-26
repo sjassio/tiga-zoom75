@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiga screen emulator</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --desk: light-dark(#d9dcdf, #15181b);
+  --case: light-dark(#f4f5f6, #24282c);
+  --cap: light-dark(#ffffff, #353a40);
+  --cap-edge: light-dark(#b9bec4, #0f1113);
+  --cap-mod: light-dark(#e3e7ea, #2b3035);
+  --ink: light-dark(#1b2024, #e8ebee);
+  --quiet: light-dark(#59626a, #9aa4ad);
+  --down: #e8743b;
+  --u: min(46px, (100vw - 72px) / 16);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 20px 16px 32px; min-height: 100vh; background: var(--desk); color: var(--ink);
+  font: 15px/1.45 system-ui, -apple-system, sans-serif;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 28px 36px;
+}
+main { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+h1, h2 { margin: 0; font-size: 15px; font-weight: 600; }
+canvas { display: block; background: #000; image-rendering: pixelated; border-radius: 6px; }
+.bezel { background: #0b0c0d; padding: 14px; border-radius: 16px; }
+.note { min-height: 1.45em; margin: 0; color: var(--quiet); text-align: center; max-width: 70ch; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+button, select {
+  font: inherit; color: inherit; background: var(--case); border: 1px solid var(--cap-edge);
+  border-radius: 7px; padding: 6px 12px; cursor: pointer;
+}
+button:hover { background: var(--cap); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--down); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--down); border-color: var(--down); color: #1b0d05; }
+button small { color: var(--quiet); font-size: 13px; margin-left: 4px; }
+
+.board { background: var(--case); border-radius: 14px; padding: 12px; user-select: none; -webkit-user-select: none; }
+.line { display: flex; }
+.key { width: calc(var(--w, 1) * var(--u)); height: var(--u); padding: 2px; }
+.key > span {
+  display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%;
+  background: var(--cap); border-radius: 6px; box-shadow: 0 2px 0 var(--cap-edge); cursor: pointer;
+  font-size: clamp(8px, calc(var(--u) * .25), 14px); line-height: 1.2; overflow: hidden;
+}
+.key.mod > span { background: var(--cap-mod); }
+.key.down > span { background: var(--down); color: #1b0d05; transform: translateY(2px); box-shadow: none; }
+
+.panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px 32px; width: 100%; max-width: 760px; }
+@media (min-width: 1140px) { .panel { width: 290px; grid-template-columns: 1fr; padding-top: 14px; } }
+.panel section { display: flex; flex-direction: column; gap: 10px; }
+.panel .row { justify-content: flex-start; }
+.panel p { margin: 0; color: var(--quiet); font-size: 14px; }
+label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+label input[type="range"] { flex: 1; min-width: 0; accent-color: var(--down); }
+output { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<main>
+<div class="bezel"><canvas id="lcd" width="320" height="172" role="img" aria-label="The keyboard's screen"></canvas></div>
+<p class="note" id="note" role="status">Just type. On a MacBook, use the fn key as on the keyboard.</p>
+
+<div class="row">
+  <button data-fn="2">Previous page <small>fn ↓</small></button>
+  <button data-fn="1">Next page <small>fn ↑</small></button>
+  <button data-fn="3">Select <small>fn ↩</small></button>
+  <button data-fn="del">Screen off / on <small>fn ⌫</small></button>
+</div>
+
+<div class="board" id="board" aria-hidden="true"></div>
+</main>
+
+<div class="panel">
+  <section>
+    <h2>Time</h2>
+    <div class="row" id="speed">
+      <button data-speed="1" aria-pressed="true">Normal</button>
+      <button data-speed="10" aria-pressed="false">10× faster</button>
+      <button data-speed="60" aria-pressed="false">60× faster</button>
+    </div>
+    <div class="row">
+      <button id="hour">+1 hour</button>
+      <button id="day">+1 day</button>
+      <button id="now">Back to now</button>
+    </div>
+    <p id="clock"></p>
+  </section>
+  <section>
+    <h2>Typing</h2>
+    <div class="row">
+      <button id="auto" aria-pressed="false">Type for me</button>
+      <button id="sample">Fill with sample stats</button>
+    </div>
+    <label>Speed <input type="range" id="wpm" min="20" max="140" step="5" value="70"><output id="wpmOut"></output></label>
+    <p>Stats and settings are kept in this browser.</p>
+    <div class="row"><button id="restart">Restart the screen</button><button id="erase">Erase stats and settings</button></div>
+  </section>
+  <section>
+    <h2>Keyboard</h2>
+    <label>Connection
+      <select id="conn">
+        <option value="5">USB cable</option><option value="1">Bluetooth 1</option><option value="2">Bluetooth 2</option>
+        <option value="3">Bluetooth 3</option><option value="4">2.4 GHz</option>
+      </select></label>
+    <label>Battery <input type="range" id="batt" min="0" max="100" value="85"><output id="battOut"></output></label>
+    <div class="row"><button id="caps" aria-pressed="false">Caps Lock</button><button id="load">Mac wants to load a new screen</button></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const WASM = Uint8Array.from(atob("@WASM@"), c => c.charCodeAt(0));
+const STORE = "tiga-emulator";
+/* name -> bytes; the same settings that tools/get_vars.py saves */
+const VARS = { g_kbd_layout: 1, g_clock_fg: 2, g_clock_bg: 2, g_clock_12h: 1, g_type_hold_ms: 2, g_type_fade_ms: 2,
+               g_sleep_idx: 1, g_focus_min: 1, g_type_echo: 1, g_wpm_avg_hours: 1, g_saver: 1, g_pet: 1 };
+
+/* ---- the screen ---- */
+
+const ctx = $("lcd").getContext("2d");
+const image = ctx.createImageData(320, 172);
+let fw, module, frame = null, lit = true;
+
+function paint() {
+  if (!lit) { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 320, 172); return; }
+  if (!frame) return;
+  const out = image.data;
+  for (let i = 0, o = 0; i < frame.length; i++, o += 4) {
+    const p = frame[i], r = p >> 11, g = p >> 5 & 63, b = p & 31;
+    out[o] = r << 3 | r >> 2; out[o + 1] = g << 2 | g >> 4; out[o + 2] = b << 3 | b >> 2; out[o + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+}
+let dirty = false;
+const host = {
+  draw(ptr) { frame = new Uint16Array(fw.memory.buffer, ptr, 320 * 172).slice(); dirty = true; },
+  power(on) { lit = !!on; dirty = true; },
+};
+
+function fit() {
+  const k = Math.max(1, Math.min(innerHeight < 1000 ? 2 : 3, Math.floor((innerWidth - 60) / 320)));
+  $("lcd").style.width = 320 * k + "px";
+}
+addEventListener("resize", fit);
+fit();
+
+/* ---- time: the firmware's clock runs on `ms`, its calendar on `wall` ---- */
+
+let ms = 1000, wall = Date.now(), speed = 1, last = Date.now();
+
+function setTime() {
+  const d = new Date(wall);
+  fw.emu_time(ms, d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
+}
+
+/* ---- the keyboard's packets: A5, opcode, length, payload, checksum ---- */
+
+function send(opcode, payload) {
+  const body = [opcode, 0, payload.length, ...payload];
+  const sum = body.reduce((a, b) => a + b, 0);
+  for (const b of [0xA5, ...body, ~sum & 255]) fw.emu_uart(b);
+}
+
+let later = [];                     // [time in ms, function]
+const after = (delay, f) => later.push([ms + delay, f]);
+
+/* While the keyboard thinks the screen is off (Fn+Del) it sends no keys. */
+let screenOn = true, fnUntil = 0, fnHeld = false, caps = false;
+const sendKey = code => { if (screenOn) send(0x3A, [0, 0, code]); };
+
+function sendStatus() {
+  const p = new Array(22).fill(0);
+  p[14] = +$("batt").value; p[15] = caps ? 2 : 0; p[16] = +$("conn").value;
+  p[17] = fnHeld || ms < fnUntil ? 2 : 0; p[20] = 1;
+  send(0x35, p);
+}
+
+function sendFn(what) {             // 1 PgUp, 2 PgDn, 3 Enter, "del"
+  fnUntil = ms + 500;
+  sendStatus();
+  after(520, sendStatus);
+  if (what === "del") {
+    screenOn = !screenOn;
+    const v = screenOn ? 1 : 2;
+    send(0x32, [0, v]);
+    after(300, () => send(0x32, [0, v]));      // it sends each one twice
+    note(screenOn ? "" : "Screen switched off. Keys do nothing until you press fn ⌫ again.");
+  } else if (screenOn) send(0x39, [0, what]);
+}
+
+/* ---- keys ---- */
+
+const CODES = { Enter: 0x28, Escape: 0x29, Backspace: 0x2A, Tab: 0x2B, Space: 0x2C, Minus: 0x2D, Equal: 0x2E,
+  BracketLeft: 0x2F, BracketRight: 0x30, Backslash: 0x31, Semicolon: 0x33, Quote: 0x34, Backquote: 0x35, Comma: 0x36,
+  Period: 0x37, Slash: 0x38, CapsLock: 0x39, PrintScreen: 0x46, Insert: 0x49, Home: 0x4A, End: 0x4D,
+  ArrowRight: 0x4F, ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52, IntlBackslash: 0x64,
+  ControlLeft: 0xE0, ShiftLeft: 0xE1, AltLeft: 0xE2, MetaLeft: 0xE3, ControlRight: 0xE4, ShiftRight: 0xE5,
+  AltRight: 0xE6, MetaRight: 0xE7 };
+for (let i = 0; i < 26; i++) CODES["Key" + String.fromCharCode(65 + i)] = 4 + i;
+for (let i = 0; i < 10; i++) CODES["Digit" + (i + 1) % 10] = 0x1E + i;
+for (let i = 0; i < 12; i++) CODES["F" + (i + 1)] = 0x3A + i;
+/* On a MacBook fn makes these keys, so they stand for the Fn combinations. */
+const FN_CODES = { PageUp: 1, PageDown: 2, NumpadEnter: 3, Delete: "del" };
+
+const held = new Set();
+let repeatAt = 0;
+
+function press(code) {
+  held.delete(code); held.add(code);             // the newest one repeats
+  sendKey(code); repeatAt = ms + 40;
+  mark(code, true);
+}
+function release(code) {
+  if (!held.delete(code)) return;
+  mark(code, false);
+  if (!held.size) sendKey(0);
+}
+const releaseAll = () => { for (const c of [...held]) release(c); };
+const tap = code => { press(code); after(60, () => release(code)); };
+
+addEventListener("keydown", e => {
+  if (e.target instanceof HTMLSelectElement) return;
+  /* Leave the browser its own shortcuts (Cmd+R, Cmd+W). */
+  if (!e.metaKey && !(e.ctrlKey && e.code !== "ControlLeft")) e.preventDefault();
+  setCaps(e.getModifierState("CapsLock"));
+  if (e.repeat) return;
+  if (e.code in FN_CODES) { sendFn(FN_CODES[e.code]); flash("fn"); return; }
+  const code = CODES[e.code];
+  if (code === undefined) return;
+  /* A Mac reports no release for keys pressed with Cmd, and Caps Lock is special. */
+  if (e.code === "CapsLock" || (e.metaKey && !e.code.startsWith("Meta"))) tap(code);
+  else press(code);
+});
+addEventListener("keyup", e => {
+  if (e.code === "CapsLock") {                   // a Mac sends only this one when it goes off
+    const on = e.getModifierState("CapsLock");
+    if (on !== caps) { setCaps(on); tap(0x39); }
+  } else if (CODES[e.code]) release(CODES[e.code]);
+});
+addEventListener("blur", releaseAll);
+
+function setCaps(on) {
+  if (on === caps) return;
+  caps = on;
+  $("caps").setAttribute("aria-pressed", on);
+  sendStatus();
+}
+
+/* ---- the keyboard on the page ---- */
+
+const row = (...keys) => keys;
+const k = (code, w = 1, text) => ({ code, w, text });
+const run = (from, n) => Array.from({ length: n }, (_, i) => k(from + i));
+const letters = s => [...s].map(c => k(4 + c.charCodeAt(0) - 97));
+const F = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => k(0x3A + a - 1 + i, 1, "F" + (a + i)));
+const gap = w => ({ gap: w });
+
+function rows(iso) {
+  return [
+    row(k(0x29, 1, "esc"), gap(.5), ...F(1, 4), gap(.5), ...F(5, 8), gap(.5), ...F(9, 12), gap(.5), k("del", 1, "del")),
+    row(k(0x35), ...run(0x1E, 10), k(0x2D), k(0x2E), k(0x2A, 2, "⌫"), k(0x4A, 1, "home")),
+    row(k(0x2B, 1.5, "tab"), ...letters("qwertyuiop"), k(0x2F), k(0x30), k(0x31, 1.5), k("pgup", 1, "pg up")),
+    row(k(0x39, 1.75, "caps"), ...letters("asdfghjkl"), k(0x33), k(0x34), k(0x28, 2.25, "enter"), k("pgdn", 1, "pg dn")),
+    row(...(iso ? [k(0xE1, 1.25, "shift"), k(0x64)] : [k(0xE1, 2.25, "shift")]), ...letters("zxcvbnm"),
+        k(0x36), k(0x37), k(0x38), k(0xE5, 1.75, "shift"), k(0x52, 1, "↑"), k(0x4D, 1, "end")),
+    row(k(0xE0, 1.25, "ctrl"), k(0xE2, 1.25, "opt"), k(0xE3, 1.25, "cmd"), k(0x2C, 6.25, " "), k(0xE7, 1, "cmd"),
+        k("fn", 1, "fn"), k(0xE4, 1, "ctrl"), k(0x50, 1, "←"), k(0x51, 1, "↓"), k(0x4F, 1, "→")),
+  ];
+}
+/* Without Fn, and what Fn makes of them. */
+const NAV = { pgup: [0x4B, 1], pgdn: [0x4E, 2], del: [0x4C, "del"] };
+let capOf = {}, drawnLayout = -1;
+
+function drawBoard() {
+  const layout = byte("g_kbd_layout");
+  if (layout === drawnLayout) return;
+  drawnLayout = layout;
+  capOf = {};
+  $("board").replaceChildren(...rows(layout !== 0).map(line => {
+    const div = document.createElement("div");
+    div.className = "line";
+    for (const key of line) {
+      const el = document.createElement("div");
+      div.append(el);
+      if (key.gap) { el.style.width = `calc(${key.gap} * var(--u))`; continue; }
+      const cap = document.createElement("span");
+      el.className = key.text && key.text !== " " ? "key mod" : "key";
+      el.style.setProperty("--w", key.w);
+      el.dataset.code = key.code;
+      if (key.text) cap.textContent = key.text;
+      else {
+        const [a, b] = [0, 1].map(n => { const c = fw.emu_legend(key.code, n); return c ? String.fromCharCode(c) : ""; });
+        for (const t of /[a-z]/.test(a) ? [a.toUpperCase()] : [b, a]) if (t) {
+          const s = document.createElement("span"); s.textContent = t; cap.append(s);
+        }
+      }
+      el.append(cap);
+      capOf[key.code] = el;
+    }
+    return div;
+  }));
+  mark("fn", fnHeld);
+}
+function mark(code, on) {
+  if (code >= 0x4B && code <= 0x4E) code = { 0x4B: "pgup", 0x4C: "del", 0x4E: "pgdn" }[code] ?? code;
+  capOf[code]?.classList.toggle("down", on);
+}
+function flash(code) { mark(code, true); setTimeout(() => mark(code, code === "fn" && fnHeld), 150); }
+
+let mouseKey = null;
+$("board").addEventListener("pointerdown", e => {
+  const el = e.target.closest(".key");
+  if (!el) return;
+  e.preventDefault();
+  const id = el.dataset.code;
+  if (id === "fn") { fnHeld = !fnHeld; mark("fn", fnHeld); sendStatus(); return; }
+  if (fnHeld) {                                  // other Fn keys never reach the display
+    const what = NAV[id] ? NAV[id][1] : id === String(0x28) ? 3 : 0;
+    if (what) { sendFn(what); flash(NAV[id] ? id : 0x28); }
+    return;
+  }
+  mouseKey = NAV[id] ? NAV[id][0] : +id;
+  if (mouseKey === 0x39) setCaps(!caps);
+  press(mouseKey);
+});
+addEventListener("pointerup", () => { if (mouseKey !== null) release(mouseKey); mouseKey = null; });
+addEventListener("pointercancel", () => { if (mouseKey !== null) release(mouseKey); mouseKey = null; });
+
+/* ---- settings and stats, as the Mac tools read and write them ---- */
+
+const mem = () => new DataView(fw.memory.buffer);
+const byte = name => mem().getUint8(fw[name].value);
+
+function snapshot() {
+  const v = {}, m = mem();
+  for (const [n, size] of Object.entries(VARS))
+    v[n] = size === 1 ? m.getUint8(fw[n].value) : m.getUint16(fw[n].value, true);
+  v.stats = Array.from(new Uint8Array(fw.memory.buffer, fw.g_stats.value, fw.emu_stats_size()));
+  return v;
+}
+function restore(v) {
+  const m = mem();
+  for (const [n, size] of Object.entries(VARS)) if (n in v)
+    size === 1 ? m.setUint8(fw[n].value, v[n]) : m.setUint16(fw[n].value, v[n], true);
+  if (v.stats)
+    new Uint8Array(fw.memory.buffer, fw.g_stats.value, fw.emu_stats_size()).set(v.stats.slice(0, fw.emu_stats_size()));
+  fw.emu_redraw();
+}
+function save() { try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch { } }
+function saved() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
+addEventListener("pagehide", save);
+
+/* A made-up week, so that no page is empty. Offsets as in firmware/app/stats.h. */
+function sampleStats() {
+  const d = new Date(wall), hour = d.getHours(), m = mem(), at = fw.g_stats.value;
+  const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  const u16 = (o, v) => m.setUint16(at + o, v, true), u32 = (o, v) => m.setUint32(at + o, v, true);
+  const shape = [120, 0, 0, 0, 0, 0, 0, 80, 420, 910, 1040, 760, 240, 690, 980, 870, 640, 410, 130, 60, 220, 340, 180, 90];
+  u32(0, 0x53544154); u16(4, d.getFullYear()); m.setUint8(at + 6, d.getMonth() + 1); m.setUint8(at + 7, d.getDate());
+  let today = 0;
+  shape.forEach((n, h) => { const v = h <= hour ? n : 0; u16(8 + 2 * h, v); today += v; });
+  u32(56, today); u32(60, 6840); u32(64, 11250); u16(68, 1480);
+  u32(72, day * 24 + hour);
+  shape.forEach((n, h) => {                      // about 65 WPM
+    const slot = (day * 24 + h - (h > hour ? 24 : 0)) % 24;
+    u16(76 + 2 * slot, n); u16(124 + 2 * slot, Math.round(n / 5 / 65 * 600));
+  });
+  u32(172, day - 1); u16(178, 4); u16(180, 214); u16(182, 372);
+  [6840, 7310, 5920, 8100, 11250, 4460, 6700].forEach((n, i) => u16(184 + 2 * i, n));
+  fw.emu_redraw();
+}
+
+/* ---- buttons ---- */
+
+let noteTimer;
+function note(text) {
+  $("note").textContent = text;
+  clearTimeout(noteTimer);
+  if (text) noteTimer = setTimeout(() => { $("note").textContent = ""; }, 12000);
+}
+/* A clicked control must not keep the keyboard. */
+for (const el of document.querySelectorAll("button, input")) {
+  el.addEventListener("click", () => el.blur());
+  el.addEventListener("change", () => el.blur());
+}
+for (const el of document.querySelectorAll("[data-fn]"))
+  el.onclick = () => sendFn(el.dataset.fn === "del" ? "del" : +el.dataset.fn);
+for (const el of document.querySelectorAll("[data-speed]")) el.onclick = () => {
+  speed = +el.dataset.speed;
+  for (const b of document.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", b === el);
+};
+$("hour").onclick = () => { wall += 36e5; };
+$("day").onclick = () => { const d = new Date(wall); d.setDate(d.getDate() + 1); wall = +d; };
+$("now").onclick = () => { wall = Date.now(); };
+
+let auto = false, nextAuto = 0;
+$("auto").onclick = () => { auto = !auto; nextAuto = ms; $("auto").setAttribute("aria-pressed", auto); };
+$("wpm").oninput = () => { $("wpmOut").value = $("wpm").value + " WPM"; };
+$("sample").onclick = () => { sampleStats(); note("Filled in a made-up week. Look at the stats and daily goal pages."); };
+$("conn").onchange = () => { sendStatus(); $("conn").blur(); };
+$("batt").oninput = () => { $("battOut").value = $("batt").value + "%"; sendStatus(); };
+$("caps").onclick = () => setCaps(!caps);
+$("restart").onclick = () => { save(); start(saved()); note("Restarted. Stats and settings were put back, as after a real load."); };
+$("erase").onclick = () => {
+  if (!confirm("Erase the emulator's stats and settings?")) return;
+  start(null); save(); note("Erased.");
+};
+
+/* The question before a load. ST_*: 0 closed, 1 asking, 2 open, 3 screen off. */
+let asking = false;
+$("load").onclick = () => {
+  if (asking) return;
+  const st = fw.emu_ble(1);
+  asking = st === 1;
+  note(asking ? "Answer on the screen: fn ↩ allows it, esc refuses it."
+     : "The screen did not ask: it was refused less than a minute ago.");
+};
+function checkAnswer() {
+  const st = fw.emu_ble_state();
+  if (!asking || st === 1) return;
+  asking = false;
+  fw.emu_ble(0);
+  note(st === 2 ? "Allowed. A real keyboard would now receive the new screen."
+     : st === 3 ? "Not asked, because the screen is switched off with fn ⌫."
+     : "Refused. The screen does not ask again for a minute.");
+}
+
+/* ---- running ---- */
+
+function step(dt) {
+  ms += dt; wall += dt;
+  setTime();
+  const due = later.filter(l => l[0] <= ms);
+  later = later.filter(l => l[0] > ms);
+  for (const l of due) l[1]();
+  if (held.size && ms >= repeatAt) { sendKey([...held].at(-1)); repeatAt = ms + 40; }
+  if (auto && ms >= nextAuto) {
+    sendKey(Math.random() < .18 ? 0x2C : 4 + Math.floor(Math.random() * 26));
+    sendKey(0);
+    nextAuto = ms + 12000 / $("wpm").value * (.6 + .8 * Math.random());
+  }
+  fw.emu_tick();
+}
+
+let savedAt = 0, statusAt = 0;
+function loop() {
+  const now = Date.now();
+  const real = Math.max(0, now - last);
+  last = now;
+  /* Small steps, so that fast-forward behaves like real time. After the tab was
+   * hidden there is a lot to catch up on: fewer, larger steps then. */
+  const total = Math.min(real, 6 * 36e5) * speed;
+  wall += real * speed - total;
+  const n = Math.min(200, Math.ceil(total / 17));
+  for (let i = 0; i < n; i++) step(total / n);
+  checkAnswer();
+  if (now - statusAt > 2000 || now < statusAt) { statusAt = now; sendStatus(); }
+  if (now - savedAt > 5000 || now < savedAt) { savedAt = now; save(); }
+  drawBoard();
+  if (dirty) { dirty = false; paint(); }
+  const away = Math.abs(wall - now) > 5000;
+  $("now").disabled = !away;
+  $("clock").textContent = new Date(wall).toLocaleString([], { weekday: "long", day: "numeric", month: "long",
+    hour: "2-digit", minute: "2-digit" }) + (away ? " (moved)" : "");
+  requestAnimationFrame(loop);
+}
+
+function start(state) {
+  fw = new WebAssembly.Instance(module, { host }).exports;
+  ms = 1000 + Math.floor(Math.random() * 1000);
+  later = []; held.clear(); lit = screenOn = true; asking = false; fnUntil = 0; nextAuto = 0; repeatAt = 0; drawnLayout = -1;
+  setTime();
+  fw.emu_setup();
+  if (state) restore(state);
+  sendStatus();
+}
+
+$("wpm").oninput();
+$("battOut").value = $("batt").value + "%";
+WebAssembly.compile(WASM).then(m => {
+  module = m;
+  start(saved());
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>

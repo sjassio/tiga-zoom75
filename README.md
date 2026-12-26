@@ -69,6 +69,7 @@ numbers; on the keyboard they look the same.
 
 - [Screenshots](#screenshots)
 - [What you get](#what-you-get)
+- [Try it without a keyboard](#try-it-without-a-keyboard)
 - [Install (first time)](#install-first-time)
 - [Using it](#using-it)
   - [The pages](#the-pages)
@@ -136,6 +137,27 @@ numbers; on the keyboard they look the same.
 - **Screen on/off** with Fn+Del, like the original firmware.
 - The screen switches itself off after 5 minutes without typing (adjustable);
   any key wakes it.
+
+## Try it without a keyboard
+
+![The emulator](docs/emulator.png)
+
+Open [`emulator/tiga-emulator.html`](emulator/tiga-emulator.html) in a browser (in a
+copy of this repository: `open emulator/tiga-emulator.html`). There is nothing to
+install, and nothing is sent to a keyboard. It is the real screen firmware, compiled
+for the browser, with the page playing the keyboard.
+
+- **Type** on your own keyboard, or click the keys on the page.
+- **Fn keys**: on a MacBook, fn+↑ is Fn+PgUp, fn+↓ is Fn+PgDn, fn+Return is Fn+Enter
+  and fn+Backspace is Fn+Del. There are buttons for them too.
+- **Time** can run 10 or 60 times faster, or jump an hour or a day, to see a focus
+  timer end, the screensaver start or a streak grow.
+- **Type for me** types by itself; **Fill with sample stats** makes up a week of typing.
+- Connection, battery, Caps Lock and the question before a load can be tried as well.
+
+Settings and stats are kept in that browser only. How smooth the real display is cannot
+be seen here, because the browser is much faster. Bluetooth, the installer and the Mac
+app are not part of it.
 
 ## Install (first time)
 
@@ -440,6 +462,7 @@ itself needs nothing: switch it off and on.
 firmware/   the screen firmware (C, based on meletricks)
 tools/      Python tools: live settings, stats backup, glyph generators
 app/        the Tiga Display menu bar app (Swift)
+emulator/   the screen in a browser, without a keyboard
 prebuilt/   the firmware the installer loads (meletricks.elf is the Zoom75 TIGA's)
 install.sh  the installer
 ```
@@ -454,6 +477,10 @@ arm-none-eabi-objcopy --strip-debug build/zoom75tiga/meletricks.elf ../prebuilt/
 arm-none-eabi-objcopy --strip-debug build/zoomtkldyna/meletricks.elf ../prebuilt/meletricks-zoomtkldyna.elf
 arm-none-eabi-objcopy --strip-debug build/zoomtkldyna2/meletricks.elf ../prebuilt/meletricks-zoomtkldyna2.elf
 ```
+
+After a firmware change, also run `emulator/build.sh` (needs clang and wasm-ld), which
+puts the new firmware in `emulator/tiga-emulator.html`. The page around it is
+`emulator/page.html`; `emulator/shim.c` stands in for the display's chip.
 
 The custom screen is `firmware/app/screens/screen_neon.c`. The big typing
 glyphs are pre-rendered on the Mac (the display is far too slow to scale fonts)

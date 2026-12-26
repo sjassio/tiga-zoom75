@@ -10,7 +10,9 @@
 
 #define LCD_W   320
 #define LCD_H   172
+#ifndef LCD_FB                      /* the browser emulator has its own */
 #define LCD_FB  ((u16 *)0x22000000u)
+#endif
 
 #define BODY_INSET_X  14
 #define BODY_TOP_Y    42

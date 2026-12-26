@@ -176,6 +176,26 @@ void draw_word(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg)
     draw_rle(fb, &type_rle_word, s, 0, fg, bg);
 }
 
+/* 1.000 to 9.999, as tall as draw_big_text: four of its digits and a dot do
+ * not fit next to each other, so in the narrower label letters. */
+void draw_big_thousands(GfxFb *fb, u32 v, GfxColor fg, GfxColor bg)
+{
+    const TypeRleSet *set = &type_rle_small;
+    const int digit = rle_glyph(set, '0')->adv, dot = 16, gap = 5;
+    int x = (LCD_W - 4 * digit - dot - 2 * gap) / 2;
+    char t[8]; u2s(t, v); t[4] = 0;
+    char first[2] = { t[0], 0 };
+    /* draw_rle centres its text: move the picture sideways instead */
+    GfxFb moved = *fb;
+    moved.pixels = fb->pixels + x + digit / 2 - LCD_W / 2;
+    draw_rle(&moved, set, first, 0, fg, bg);
+    x += digit + gap;
+    GfxFillRect(fb, x, (LCD_H + set->cap) / 2 - dot, dot, dot, fg);
+    x += dot + gap;
+    moved.pixels = fb->pixels + x + 3 * digit / 2 - LCD_W / 2;
+    draw_rle(&moved, set, t + 1, 0, fg, bg);
+}
+
 /* Pages of the clock screen, in Fn+PgUp order. The extra pages (extras.c) come
  * after these. */
 enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_EXTRA };
@@ -202,6 +222,11 @@ void neon_extra_key(u8 code)
     const ExtraPage *p = extra();
     if (p && p->key) p->key(code);
 }
+void neon_extra_held(u8 code)
+{
+    const ExtraPage *p = extra();
+    if (p && p->held) p->held(code);
+}
 void neon_extra_enter(void)
 {
     const ExtraPage *p = extra();
@@ -220,21 +245,76 @@ int  neon_egg_active(void) { return s_egg; }
 void neon_egg_show(void)   { s_egg = 1; g_type_flash = 0; neon_redraw(); }
 void neon_egg_hide(void)   { s_egg = 0; g_type_flash = 0; neon_redraw(); }
 
+/* Pages that can be switched off in the settings: all but the clock and the
+ * settings themselves. */
+volatile u8 g_pages_off __attribute__((used)) = 0;
+#define TOGGLE_COUNT (PAGE_BIT_EXTRA + EXTRA_COUNT)
+
+static int page_hidden(u32 page)
+{
+    if (page == PAGE_CLOCK || page == PAGE_SET) return 0;
+    u32 bit = page == PAGE_FOCUS ? 0u : page == PAGE_STATS ? 1u : page - PAGE_EXTRA + PAGE_BIT_EXTRA;
+    return (g_pages_off >> bit) & 1u;
+}
+
 /* dir > 0: next page, dir < 0: previous. clock -> focus -> settings -> stats
- * -> the extra pages. */
+ * -> the extra pages, without the ones that are switched off. */
 void neon_page_step(int dir)
 {
-    s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
+    do {
+        s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
+    } while (page_hidden(s_page));
     s_set_active = 0;
     g_type_flash = 0;
     neon_redraw();
 }
 
+/* A line of small text, centred, with drawn arrows for the HINT_ codes: the
+ * font has none. */
+#define ARROW_W 11
+void draw_arrow(GfxFb *fb, int x, int y, char dir, GfxColor c)   /* in a 9 x 9 box */
+{
+    for (int i = 0; i < 5; i++) {
+        int w = 2 * i + 1;
+        switch (dir) {
+        case '\1': GfxFillRect(fb, x + 4 - i, y + 2 + i, w, 1, c); break;
+        case '\2': GfxFillRect(fb, x + 4 - i, y + 6 - i, w, 1, c); break;
+        case '\3': GfxFillRect(fb, x + 2 + i, y + 4 - i, 1, w, c); break;
+        default:           GfxFillRect(fb, x + 6 - i, y + 4 - i, 1, w, c); break;
+        }
+    }
+}
+
+/* Returns the width; draws only when fb is set. */
+static int hint_run(GfxFb *fb, int x, int y, const char *t, GfxColor c)
+{
+    const GfxFont *f = &font_montserrat_14;
+    int x1 = x;
+    for (; *t; t++) {
+        char one[2] = { *t, 0 };
+        if (*t >= '\1' && *t <= '\4') {
+            if (fb) draw_arrow(fb, x1 + 1, y + f->line_height / 2 - 4, *t, c);
+            x1 += ARROW_W;
+        } else {
+            if (fb) GfxDrawText(fb, f, x1, y, one, c);
+            x1 += GfxTextWidth(f, one);
+        }
+    }
+    return x1 - x;
+}
+int hint_width(const char *t) { return hint_run((GfxFb *)0, 0, 0, t, 0); }
+void draw_hint(GfxFb *fb, int x0, int W, int y, const char *t, GfxColor c)
+{
+    hint_run(fb, x0 + (W - hint_width(t)) / 2, y, t, c);
+}
+
 /* ---- settings page -----------------------------------------------------
- * Third page. Fn+Enter (or Down / Right) opens the list; Up/Down or
- * Fn+PgUp/PgDn move the selection, Left/Right or Fn+Enter change the row,
- * Esc or "Done" closes it. On the two colour rows Fn+Enter opens the colour
- * picker (color_pick.c) instead; Left/Right still step through the presets.
+ * Third page. Fn+Enter (or Down / Right) opens the list. In every open list
+ * the keys are the same: Up/Down (or Fn+PgUp/PgDn) choose a row, Left/Right
+ * change it, Space (or Enter, Fn+Enter) opens it or takes the next choice, Esc
+ * goes one step back. The line at the bottom says what works on the row.
+ * Space on a colour row opens the colour picker (color_pick.c), on "Pages" a
+ * second list, to switch pages on and off.
  * It edits the same variables the Mac app writes over BLE, so the app can read
  * them back (tools/get_vars.py) and keep its own copy in step. */
 extern volatile u8 g_kbd_layout;
@@ -246,8 +326,16 @@ volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
 /* Average WPM on the stats page: over the last 1 or 24 hours. Host-pokeable. */
 volatile u8 g_wpm_avg_hours __attribute__((used)) = 1;
 
-#define SET_ROWS 12         /* eleven settings + "Done" */
-#define SET_VISIBLE 6       /* rows that fit on screen; the list scrolls */
+/* The rows, in the order of the list: how it looks, typing, the pages, and
+ * the screen when nobody types. */
+enum {
+    ROW_TEXT, ROW_BACK, ROW_CLOCK,
+    ROW_LAYOUT, ROW_ECHO, ROW_FADE, ROW_WPM,
+    ROW_PAGES, ROW_GOAL, ROW_PET,
+    ROW_SAVER, ROW_SLEEP,
+    ROW_DONE, SET_ROWS
+};
+#define SET_VISIBLE 5       /* rows that fit above the hint; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
 static const SetColor SET_FG[] = {      /* same presets as the app */
     { "White", 0xFFFF }, { "Cyan", 0x2D13 }, { "Green", 0x84C0 },
@@ -257,8 +345,8 @@ static const SetColor SET_BG[] = {
     { "Dark", 0x0842 }, { "Black", 0x0000 }, { "Slate", 0x01A8 },
     { "Navy", 0x0008 }, { "Forest", 0x0280 }, { "Plum", 0x2805 },
 };
-/* Fade Effect: Short, Normal, Long, Off. Off still shows the letter, but it
- * goes away at once (Type Screen turns the letters off). The hold times must
+/* Key fade: Fast, Normal, Slow, None. None still shows the letter, but it
+ * goes away at once (Show keys turns the letters off). The hold times must
  * differ: the hold time alone tells which choice is active. */
 static const u16 SET_HOLD[] = { 150, 350, 600, 400 };
 static const u16 SET_FADE[] = { 250, 450, 700, 0 };
@@ -365,28 +453,63 @@ static const char *set_value(int row)
     static const char *const LAYOUT[] = {
         "QWERTY US", "QWERTY UK", "QWERTZ DE", "AZERTY BE", "AZERTY FR",
     };
-    static const char *const DUR[]    = { "Short", "Normal", "Long", "Off" };
-    static const char *const SLEEP[]  = { "Off", "1 min", "2 min", "5 min", "10 min" };
+    static const char *const DUR[]    = { "Fast", "Normal", "Slow", "None" };
+    static const char *const SLEEP[]  = { "Never", "After 1 min", "After 2 min", "After 5 min", "After 10 min" };
     static const char *const PET[]    = { "Dog", "Cat", "Penguin", "Maltese" };
-    static char goal[12];
+    static char goal[16];
     int i;
     switch (row) {
-    case 0: i = set_color_idx(SET_FG, 6, (u16)g_clock_fg); return i < 0 ? "Custom" : SET_FG[i].name;
-    case 1: i = set_color_idx(SET_BG, 6, (u16)g_clock_bg); return i < 0 ? "Custom" : SET_BG[i].name;
-    case 2: return g_clock_12h ? "12-hour" : "24-hour";
-    case 3: return LAYOUT[g_kbd_layout < 5 ? g_kbd_layout : 0];
-    case 4: return g_type_echo == 2u ? "All pages" : (g_type_echo ? "Clock only" : "Off");
-    case 5: i = set_duration_idx(); return i < 0 ? "Custom" : DUR[i];
-    case 6: return SLEEP[g_sleep_idx < 5 ? g_sleep_idx : 3];
-    case 7: return g_wpm_avg_hours > 1u ? "24 hours" : "1 hour";
-    case 8:
-        if (g_stats.goal == 0u) return "Average";
-        fmt_num(goal, stats_goal());
+    case ROW_TEXT: i = set_color_idx(SET_FG, 6, (u16)g_clock_fg); return i < 0 ? "Custom" : SET_FG[i].name;
+    case ROW_BACK: i = set_color_idx(SET_BG, 6, (u16)g_clock_bg); return i < 0 ? "Custom" : SET_BG[i].name;
+    case ROW_CLOCK: return g_clock_12h ? "12-hour" : "24-hour";
+    case ROW_LAYOUT: return LAYOUT[g_kbd_layout < 5 ? g_kbd_layout : 0];
+    case ROW_ECHO: return g_type_echo == 2u ? "Everywhere" : (g_type_echo ? "On clock" : "Never");
+    case ROW_FADE: i = set_duration_idx(); return i < 0 ? "Custom" : DUR[i];
+    case ROW_SLEEP: return SLEEP[g_sleep_idx < 5 ? g_sleep_idx : 3];
+    case ROW_WPM: return g_wpm_avg_hours > 1u ? "Last 24 h" : "Last hour";
+    case ROW_GOAL:
+        if (g_stats.goal == 0u) return "Auto";
+        i = fmt_num(goal, stats_goal());
+        for (const char *k = " keys"; *k; k++) goal[i++] = *k;
+        goal[i] = 0;
         return goal;
-    case 9: return PET[g_pet < PET_COUNT ? g_pet : 0];
-    case 10: return g_saver == SAVER_OFF ? "Off" : "Penguin";
+    case ROW_PET: return PET[g_pet < PET_COUNT ? g_pet : 0];
+    case ROW_SAVER: return g_saver == SAVER_OFF ? "Off" : "Penguin";
+    case ROW_PAGES: {
+        int on = 0;
+        for (int b = 0; b < TOGGLE_COUNT; b++) on += !((g_pages_off >> b) & 1u);
+        if (on == TOGGLE_COUNT) return "All";
+        int n = u2s(goal, (u32)on);
+        for (const char *of = " of "; *of; of++) goal[n++] = *of;
+        n += u2s(goal + n, (u32)TOGGLE_COUNT);
+        goal[n] = 0;
+        return goal;
+    }
     default: return "";
     }
+}
+
+/* ---- the list of pages, on top of the settings list ---- */
+static u8 s_pages_open, s_pages_sel;
+
+static const char *pages_name(int row)
+{
+    if (row == 0) return "Focus";
+    if (row == 1) return "Stats";
+    return row < TOGGLE_COUNT ? EXTRA_PAGES[row - PAGE_BIT_EXTRA]->name : "Done";
+}
+static const char *pages_value(int row)
+{
+    if (row >= TOGGLE_COUNT) return "";
+    return (g_pages_off >> row) & 1u ? "Off" : "On";
+}
+static void pages_change(int dir)
+{
+    (void)dir;
+    if (s_pages_sel >= TOGGLE_COUNT) return;         /* "Done" */
+    g_pages_off ^= (u8)(1u << s_pages_sel);
+    /* without its page a running timer could not be stopped */
+    if (s_pages_sel == 0 && page_hidden(PAGE_FOCUS)) s_focus = FOCUS_IDLE;
 }
 
 int  neon_on_settings_page(void) { return s_page == PAGE_SET; }
@@ -398,11 +521,19 @@ int  neon_settings_active(void)  { return s_page == PAGE_SET && s_set_active; }
 static u32 s_set_last_ms;
 void neon_settings_enter(void)
 {
-    s_set_active = 1; s_set_sel = 0; s_picking = 0; s_set_last_ms = fr_millis();
+    s_set_active = 1; s_set_sel = 0; s_picking = 0; s_pages_open = 0; s_set_last_ms = fr_millis();
     g_type_flash = 0;
     neon_redraw();
 }
-void neon_settings_leave(void)   { s_set_active = 0; neon_redraw(); }
+/* Letters typed: back to work, so the list must not catch the spaces. */
+void neon_settings_close(void) { s_set_active = 0; neon_redraw(); }
+void neon_settings_leave(void)            /* one list back */
+{
+    s_set_last_ms = fr_millis();
+    if (s_pages_open) s_pages_open = 0;
+    else s_set_active = 0;
+    neon_redraw();
+}
 
 /* The picker lives inside the open list, so whatever closes the list (idle
  * time-out, a page change, the focus timer) drops it without saving. */
@@ -429,7 +560,7 @@ void neon_pick_back(void)
     neon_redraw();
 }
 
-/* Fn+Enter in the list or the picker. */
+/* Space, Enter or Fn+Enter in a list or the picker. */
 void neon_settings_press(void)
 {
     if (neon_picking()) {
@@ -440,9 +571,11 @@ void neon_settings_press(void)
             s_picking = 0;
         }
         neon_redraw();
-    } else if (s_set_sel < 2) {              /* Text, Background */
+    } else if (s_pages_open ? s_pages_sel >= TOGGLE_COUNT : s_set_sel == ROW_DONE) {
+        neon_settings_leave();
+    } else if (!s_pages_open && s_set_sel <= ROW_BACK) {
         s_set_last_ms = fr_millis();
-        color_pick_open(s_set_sel == 1, g_clock_fg, g_clock_bg);
+        color_pick_open(s_set_sel == ROW_BACK, g_clock_fg, g_clock_bg);
         s_picking = 1;
         neon_redraw();
     } else {
@@ -453,56 +586,72 @@ void neon_settings_press(void)
 void neon_settings_move(int dir)
 {
     s_set_last_ms = fr_millis();
-    s_set_sel = (u8)((s_set_sel + (dir > 0 ? 1 : SET_ROWS - 1)) % SET_ROWS);
+    u8 *sel = s_pages_open ? &s_pages_sel : &s_set_sel;
+    int rows = s_pages_open ? TOGGLE_COUNT + 1 : SET_ROWS;
+    *sel = (u8)((*sel + (dir > 0 ? 1 : rows - 1)) % rows);
     neon_redraw();
 }
 
 /* Step i through 0..n-1, wrapping, in direction dir (+1 / -1). */
 static int set_step(int i, int n, int dir) { return (i + (dir > 0 ? 1 : n - 1)) % n; }
 
-/* Change the selected row: dir +1 = next choice (Right arrow, Fn+Enter),
- * -1 = previous choice (Left arrow). On "Done", Fn+Enter leaves the list. */
+/* Change the selected row: dir +1 = next choice (Right arrow, Space),
+ * -1 = previous choice (Left arrow). */
 void neon_settings_change(int dir)
 {
     int i;
     s_set_last_ms = fr_millis();
+    if (s_pages_open) { pages_change(dir); neon_redraw(); return; }
     switch (s_set_sel) {
-    case 0:
+    case ROW_TEXT:
         i = set_color_idx(SET_FG, 6, (u16)g_clock_fg);
         if (i < 0) i = 0;
         do { i = set_step(i, 6, dir); } while (SET_FG[i].rgb == (u16)g_clock_bg);
         g_clock_fg = SET_FG[i].rgb;
         break;
-    case 1:
+    case ROW_BACK:
         i = set_color_idx(SET_BG, 6, (u16)g_clock_bg);
         if (i < 0) i = 0;
         do { i = set_step(i, 6, dir); } while (SET_BG[i].rgb == (u16)g_clock_fg);
         g_clock_bg = SET_BG[i].rgb;
         break;
-    case 2: g_clock_12h = g_clock_12h ? 0 : 1; break;
-    case 3: g_kbd_layout = (u8)set_step(g_kbd_layout < 5 ? g_kbd_layout : 0, 5, dir); break;
-    case 4: {
-        /* shown in the order Clock only, All pages, Off */
+    case ROW_CLOCK: g_clock_12h = g_clock_12h ? 0 : 1; break;
+    case ROW_LAYOUT: g_kbd_layout = (u8)set_step(g_kbd_layout < 5 ? g_kbd_layout : 0, 5, dir); break;
+    case ROW_ECHO: {
+        /* shown in the order On clock, Everywhere, Never */
         static const u8 ORDER[3] = { 1, 2, 0 };
         int k = g_type_echo == 2u ? 1 : (g_type_echo ? 0 : 2);
         g_type_echo = ORDER[set_step(k, 3, dir)];
         break;
     }
-    case 5:
+    case ROW_FADE:
         i = set_duration_idx();
         if (i < 0) i = 1;
         i = set_step(i, SET_FADES, dir);
         g_type_hold_ms = SET_HOLD[i];
         g_type_fade_ms = SET_FADE[i];
         break;
-    case 6: g_sleep_idx = (u8)set_step(g_sleep_idx < 5 ? g_sleep_idx : 3, 5, dir); break;
-    case 7: g_wpm_avg_hours = g_wpm_avg_hours > 1u ? 1u : 24u; break;
-    case 8: stats_goal_step(dir); break;
-    case 9: g_pet = (u8)set_step(g_pet < PET_COUNT ? g_pet : 0, PET_COUNT, dir); break;
-    case 10: g_saver = g_saver == SAVER_OFF ? SAVER_PENGUIN : SAVER_OFF; break;
-    default: if (dir > 0) s_set_active = 0; break;   /* "Done": step out */
+    case ROW_SLEEP: g_sleep_idx = (u8)set_step(g_sleep_idx < 5 ? g_sleep_idx : 3, 5, dir); break;
+    case ROW_WPM: g_wpm_avg_hours = g_wpm_avg_hours > 1u ? 1u : 24u; break;
+    case ROW_GOAL: stats_goal_step(dir); break;
+    case ROW_PET: g_pet = (u8)set_step(g_pet < PET_COUNT ? g_pet : 0, PET_COUNT, dir); break;
+    case ROW_SAVER: g_saver = g_saver == SAVER_OFF ? SAVER_PENGUIN : SAVER_OFF; break;
+    case ROW_PAGES: if (dir > 0) { s_pages_open = 1; s_pages_sel = 0; } break;
+    default: break;
     }
     neon_redraw();
+}
+
+/* An arrow held down in a list: run through the rows, or through the goal,
+ * the one setting with many choices. */
+void neon_settings_held(u8 code)
+{
+    if (code == HID_UP)        neon_settings_move(-1);
+    else if (code == HID_DOWN) neon_settings_move(+1);
+    else if (!s_pages_open && s_set_sel == ROW_GOAL) {
+        if (code == HID_LEFT)       neon_settings_change(-1);
+        else if (code == HID_RIGHT) neon_settings_change(+1);
+    }
 }
 
 void neon_alert_fndel(int on) { s_alert_fndel = on ? 1u : 0u; neon_redraw(); }
@@ -519,35 +668,58 @@ void neon_alert_ack(void)
 #define SET_FONT font_montserrat_regular_24
 #endif
 
+/* What the keys do on the selected row. */
+static const char *set_hint(void)
+{
+    if (!s_set_active) return "Fn+Enter  open";
+    if (s_pages_open)
+        return s_pages_sel < TOGGLE_COUNT ? HINT_UPDOWN " choose    " HINT_SIDES " on / off    Esc  back"
+                                          : HINT_UPDOWN " choose    Space  back";
+    switch (s_set_sel) {
+    case ROW_TEXT:
+    case ROW_BACK:  return HINT_UPDOWN " choose    " HINT_SIDES " change    Space  more";
+    case ROW_PAGES: return HINT_UPDOWN " choose    Space  open    Esc  back";
+    case ROW_DONE:  return HINT_UPDOWN " choose    Space  close";
+    default:        return HINT_UPDOWN " choose    " HINT_SIDES " change    Esc  back";
+    }
+}
+
 static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
                                GfxColor ink, GfxColor bg)
 {
     static const char *const NAME[SET_ROWS] = {
-        "Text", "Background", "Time", "Layout", "Type Screen", "Fade Effect", "Sleep",
-        "Avg WPM", "Daily Goal", "Pet", "Screensaver", "Done",
+        [ROW_TEXT] = "Text colour", [ROW_BACK] = "Background", [ROW_CLOCK] = "Clock",
+        [ROW_LAYOUT] = "Keyboard", [ROW_ECHO] = "Show keys", [ROW_FADE] = "Key fade",
+        [ROW_WPM] = "WPM average",
+        [ROW_PAGES] = "Pages", [ROW_GOAL] = "Daily goal", [ROW_PET] = "Pet",
+        [ROW_SAVER] = "Screensaver", [ROW_SLEEP] = "Screen off", [ROW_DONE] = "Done",
     };
     const GfxFont *f = &SET_FONT;
     const int rh = 27;                   /* leaves a few pixels free at the edges */
-    int first = (s_set_active && s_set_sel >= SET_VISIBLE) ? s_set_sel - SET_VISIBLE + 1 : 0;
-    int top = y0 + (H - SET_VISIBLE * rh) / 2;
+    int pages = s_set_active && s_pages_open;
+    int cur = pages ? s_pages_sel : s_set_sel, rows = pages ? TOGGLE_COUNT + 1 : SET_ROWS;
+    int first = (s_set_active && cur >= SET_VISIBLE) ? cur - SET_VISIBLE + 1 : 0;
+    int top = y0 + 6;
     if (s_set_active)                    /* bar first, so it cannot cut text */
-        GfxFillRect(fb, x0 + 4, top + (s_set_sel - first) * rh, W - 8, rh, ink);
-    for (int r = first; r < first + SET_VISIBLE && r < SET_ROWS; r++) {
+        GfxFillRect(fb, x0 + 4, top + (cur - first) * rh, W - 8, rh, ink);
+    for (int r = first; r < first + SET_VISIBLE && r < rows; r++) {
         int y = top + (r - first) * rh;
-        int sel = s_set_active && r == s_set_sel;
+        int sel = s_set_active && r == cur;
         GfxColor tc = ink;
         if (sel) tc = bg;                /* selected row: inverted */
-        const char *v = set_value(r);
+        const char *v = pages ? pages_value(r) : set_value(r);
         int ty = y + (rh - f->line_height) / 2;
-        GfxDrawText(fb, f, x0 + CLK_SIDE, ty, NAME[r], tc);
+        GfxDrawText(fb, f, x0 + CLK_SIDE, ty, pages ? pages_name(r) : NAME[r], tc);
         int vx = x0 + W - CLK_SIDE - GfxTextWidth(f, v);
         GfxDrawText(fb, f, vx, ty, v, tc);
-        if (r < 2) {                     /* colour rows: a swatch of the value */
-            GfxColor c = (r == 0) ? ink : bg;
+        if (r <= ROW_BACK && !pages) {   /* colour rows: a swatch of the value */
+            GfxColor c = (r == ROW_TEXT) ? ink : bg;
             GfxFillRect(fb, vx - 24, y + 4, 16, 16, tc);
             GfxFillRect(fb, vx - 22, y + 6, 12, 12, c);
         }
     }
+    draw_hint(fb, x0, W, y0 + H - font_montserrat_14.line_height - 5, set_hint(),
+              blend565(ink, bg, 2, 3));
 }
 
 /* draw a battery outline with a fill proportional to pct (0..100) */
@@ -712,7 +884,7 @@ static void draw_focus_page(GfxFb *fb, int x0, int y0, int W, int H,
     const GfxFont *bf = &font_montserrat_64_bold;
     static const char *const ST[] = { "Ready", "Running", "Paused", "Done" };
     static const char *const HINT[] = {
-        "< >  length      Fn+Enter  start",
+        HINT_SIDES " length      Fn+Enter  start",
         "Fn+Enter  pause      Esc  stop",
         "Fn+Enter  resume      Esc  stop",
         "Fn+Enter  OK",
@@ -736,7 +908,7 @@ static void draw_focus_page(GfxFb *fb, int x0, int y0, int W, int H,
 
     GfxColor dimtext = blend565(ink, bg, 1, 2);
     const char *hint = (s_focus == FOCUS_DONE && s_alert_fndel) ? "Fn+Del  OK" : HINT[s_focus];
-    text_center(fb, sf, x0, W, y0 + H - sf->line_height - 4, hint, dimtext);
+    draw_hint(fb, x0, W, y0 + H - sf->line_height - 4, hint, dimtext);
     if (s_focus == FOCUS_DONE) {
         text_center(fb, mf, x0, W, y0 + H - sf->line_height - mf->line_height - 6,
                     "Time for a break", ink);

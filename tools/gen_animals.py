@@ -143,13 +143,54 @@ def leg_points(hip, foot, l1, l2, bend):
     return hip, (hx + l1 * math.cos(a - bend * b), hy + l1 * math.sin(a - bend * b)), foot
 
 
-def stride(phase, reach, lift):
-    """Where a foot is, relative to its middle: half the time on the ground."""
+def stride(phase, reach, lift, down=.5):
+    """Where a foot is, relative to its middle: that part of the time on the ground."""
     phase %= 1
-    if phase < .5:
-        return reach * (1 - 4 * phase), 0
-    t = (phase - .5) * 2
+    if phase < down:
+        return reach * (1 - 2 * phase / down), 0
+    t = (phase - down) / (1 - down)
     return -reach * math.cos(math.pi * t), -lift * math.sin(math.pi * t)
+
+
+def step_at(ph, near, i, walk, lift):
+    """The foot of leg i (0 hind, 1 fore). A trot moves two legs across from each
+    other at a time; a walk moves them one by one, with three on the ground."""
+    if walk:
+        return stride(ph + (0 if near else .5) - i * .25, 12, lift * .7, .62)
+    return stride(ph + (.5 if (i == 0) == near else 0) + i * .06, 13, lift)
+
+
+# A gallop, six moments of one stride: stretched out in the air, landing on the
+# fore legs, rolling over them, gathered up in the air, landing on the hind legs,
+# pushing off. Per moment: fore leg angle (forward = +) and how far it is
+# stretched, the same for the hind leg, height of the body, stretch of the back
+# (+ long, - short and arched), nose down.
+GALLOP = [
+    (68, 1.00, -68, 1.00, 7, 1.0, 0),
+    (36, 1.00, -48, .86, 1, .5, 2),
+    (-14, .95, 4, .66, 0, -.4, 3),
+    (-56, .92, 56, .92, 6, -1.0, 0),
+    (-18, .60, 34, 1.00, 1, -.5, -2),
+    (38, .80, -26, 1.00, 0, .4, -3),
+]
+
+
+CANTER = .62                # the same with smaller strides, between a trot and a gallop
+
+
+def gallop(ph, size=1):
+    """The moment at ph (0..1), smooth in between."""
+    k = ph % 1 * 6
+    i, t = int(k), k % 1
+    a, b, c, d = (np.array(GALLOP[(i + n) % 6], float) for n in (-1, 0, 1, 2))
+    m = .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+    return m * (size, 1, size, 1, size, size, size)
+
+
+def gallop_foot(hip, angle, reach, floor):
+    """The foot of a leg of that length, never through the ground."""
+    t = math.radians(angle)
+    return hip[0] + reach * math.sin(t), min(hip[1] + reach * math.cos(t), floor)
 
 
 # ---- cat ---------------------------------------------------------------------
@@ -199,11 +240,11 @@ def cat_head(a, x, y, shut=False, tip=0):
         a.paint(a.tube([(x + 15, y + 8 + dy * .6, .35), (x + 24, y + 7 + dy * 1.6, .3)]), C["light"])
 
 
-def four_legs(a, ph, near, spec, ground, colours):
-    """Two legs of a trot: a hind and a fore leg, opposite in phase."""
+def four_legs(a, ph, near, spec, ground, colours, walk=False):
+    """The two legs on one side, a hind and a fore leg."""
     main, dark, paw = colours
     for i, (hx, hy, l1, l2, r0, r1, r2, bend, rest) in enumerate(spec):
-        fx, fy = stride(ph + (.5 if (i == 0) == near else 0) + i * .06, 13, 10)
+        fx, fy = step_at(ph, near, i, walk, 10)
         h, k, f = leg_points((hx, hy), (hx + rest + fx, ground - r2 - 1 + fy), l1, l2, bend)
         leg = a.tube([(*h, r0), ((h[0] + k[0]) / 2, (h[1] + k[1]) / 2, (r0 + r1) / 2 + .5),
                       (*k, r1), (*f, r2)])
@@ -313,26 +354,67 @@ def dog_head(a, x, y, shut=False, flap=0, tongue=False):
     a.shade(ear, C["brown"], 1.8, -1.2)
 
 
-def dog_run(ph):
+def dog_run(ph, walk=False):
     C, a = DOG, Art(150, 98)
-    bob = 1.6 * math.cos(4 * math.pi * ph)
+    bob = (.7 if walk else 1.6) * math.cos(4 * math.pi * ph)
     y, wag = 56 + bob, math.sin(2 * math.pi * ph)
     tail = a.tube([(34, y - 7, 5), (24, y - 15, 4), (17 + wag * 4, y - 27, 3), (18 + wag * 7, y - 34, 2)])
     a.paint(tail, C["brown"])
     a.paint(a.oval(18 + wag * 7, y - 35, 7, 7), C["base"], tail)
     hind = (43, y + 4, 17, 20, 10, 5, 3.8, -1, -3)
     fore = (87, y + 7, 15, 18, 7.5, 4.8, 3.8, 1, 2)
-    four_legs(a, ph, False, [(hind[0] + 6, *hind[1:]), (fore[0] + 7, *fore[1:])], 97, (C["far"], "9E8B74", C["far"]))
+    four_legs(a, ph, False, [(hind[0] + 6, *hind[1:]), (fore[0] + 7, *fore[1:])], 97, (C["far"], "9E8B74", C["far"]), walk)
     body = a.tube([(42, y - 1, 14.5), (56, y, 13), (72, y + 1, 13.5), (90, y - 2, 15.5)])
     neck = a.tube([(92, y - 6, 13), (102, y - 18, 10)])
     a.paint(union(body, neck), C["base"])
     a.shade(body, C["dark"], -1, 2.6)
     a.paint(a.patch([(36, y - 20), (56, y - 18), (79, y - 18), (82, y - 6), (70, y + 1), (58, y - 4), (46, y + 3), (30, y - 2)]),
             C["brown"], body)
-    four_legs(a, ph, True, [hind, fore], 97, (C["base"], C["dark"], C["paw"]))
+    four_legs(a, ph, True, [hind, fore], 97, (C["base"], C["dark"], C["paw"]), walk)
     a.paint(a.tube([(91, y - 17, 2.4), (99, y - 9, 2.6), (109, y - 9, 2.4)]), C["collar"], union(body, neck))
     a.paint(a.oval(105, y - 5, 2.6, 2.6), "FFCB3D")
-    dog_head(a, 106, y - 25 - bob * .4, flap=1.5 + 1.8 * math.cos(4 * math.pi * ph + 1), tongue=True)
+    dog_head(a, 106, y - 25 - bob * .4, flap=(.6 if walk else 1.5) + (.5 if walk else 1.8) * math.cos(4 * math.pi * ph + 1), tongue=not walk)
+    return a.done(rim=C["dark"])
+
+
+def dog_gallop(ph, size=1):
+    C, a = DOG, Art(200, 98)
+    _, _, _, _, up, long, nod = gallop(ph, size)
+    y, back = 57 - up, -5 * min(long, 0)
+    hx, sx = 66 - 5 * long, 112 + 4 * long                   # hips and shoulders
+    wave = 4 * math.sin(2 * math.pi * ph)
+    tail = a.tube([(hx - 8, y - 6, 5), (hx - 21, y - 12 + wave * .3, 4), (hx - 33, y - 14 + wave, 3), (hx - 40, y - 15 + wave * 1.6, 2)])
+    a.paint(tail, C["brown"])
+    a.paint(a.oval(hx - 41, y - 15 + wave * 1.6, 7, 6), C["base"], tail)
+
+    def legs(near):
+        fore, fs, hind, hs = gallop(ph + (0 if near else .07), size)[:4]
+        main, dark, paw = (C["base"], C["dark"], C["paw"]) if near else (C["far"], "9E8B74", C["far"])
+        for x, hy, l1, l2, r0, r1, r2, bend, ang, s in ((hx, y + 3, 19, 21, 10.5, 5.2, 3.8, -1, hind, hs),
+                                                        (sx, y + 5, 17, 20, 7.8, 4.8, 3.8, 1, fore, fs)):
+            hip = (x + (0 if near else 5), hy)
+            foot = gallop_foot(hip, ang, (l1 + l2 - 1) * s, 92.5)
+            h, k, f = leg_points(hip, foot, l1, l2, bend)
+            leg = a.tube([(*h, r0), ((h[0] + k[0]) / 2, (h[1] + k[1]) / 2, (r0 + r1) / 2 + .5), (*k, r1), (*f, r2)])
+            flat = f[1] > 90
+            toe = a.oval(f[0] + (2.5 if flat else 2.5 * math.cos(math.radians(ang))),
+                         f[1] + (.8 if flat else -2.5 * math.sin(math.radians(ang))), r2 + 2.8, r2 + .7, 0 if flat else -ang)
+            a.paint(union(leg, toe), main)
+            a.shade(leg, dark, -1.8, 0)
+            a.paint(toe, paw)
+
+    legs(False)
+    mid = (hx + sx) / 2
+    body = a.tube([(hx - 1, y - 1, 14), (mid - 10, y - back, 12.5), (mid + 8, y + 1 - back * .8, 13), (sx + 3, y - 1, 15.5)])
+    neck = a.tube([(sx + 5, y - 5, 13), (sx + 17, y - 14 + nod, 10)])
+    a.paint(union(body, neck), C["base"])
+    a.shade(body, C["dark"], -1, 2.6)
+    a.paint(a.patch([(hx - 8, y - 20), (mid - 10, y - 18 - back), (mid + 14, y - 18 - back), (mid + 17, y - 6 - back), (mid + 5, y + 1 - back),
+                     (mid - 8, y - 4 - back), (hx + 3, y + 3), (hx - 14, y - 2)]), C["brown"], body)
+    legs(True)
+    a.paint(a.tube([(sx + 4, y - 15, 2.4), (sx + 13, y - 6, 2.6), (sx + 23, y - 5, 2.4)]), C["collar"], union(body, neck))
+    a.paint(a.oval(sx + 19, y - 1, 2.6, 2.6), "FFCB3D")
+    dog_head(a, sx + 23, y - 20 + nod, flap=4 + 2 * math.cos(2 * math.pi * ph + 1), tongue=True)
     return a.done(rim=C["dark"])
 
 
@@ -414,7 +496,7 @@ def penguin_foot(a, x, y):
     a.shade(f, PEN["deep"], 0, 1.2)
 
 
-def penguin_walk(ph):
+def penguin_walk(ph, size=None):
     a = Art(80, 90)
     s = math.sin(2 * math.pi * ph)
     penguin_body(a, wing=2.5 + 2 * abs(s))
@@ -424,25 +506,25 @@ def penguin_walk(ph):
     penguin_foot(b, 43 - 5 * c, 90 - max(0, s) * 5)
     penguin_foot(b, 31 + 5 * c, 90 - max(0, -s) * 5)
     b.img.alpha_composite(a.img)
-    return b.done()
+    return b.done(size=size)
 
 
-def penguin_sit(blink):
+def penguin_sit(blink, size=None):
     a = Art(80, 90)
     penguin_foot(a, 44, 90)
     penguin_foot(a, 30, 90)
     penguin_body(a, shut=blink)
-    return a.done()
+    return a.done(size=size)
 
 
-def penguin_look():
+def penguin_look(size=None):
     """Turned round, to see what is behind it."""
     a = Art(80, 90)
     penguin_foot(a, 44, 90)
     penguin_foot(a, 30, 90)
     penguin_body(a)
     a.img = a.img.transform(a.img.size, Image.AFFINE, (-1, 0, 78 * S, 0, 1, 0))
-    return a.done()
+    return a.done(size=size)
 
 
 def penguin_sleep(breath):
@@ -456,7 +538,24 @@ def penguin_sleep(breath):
     return a.done()
 
 
-def penguin_slide():
+def penguin_slip(deg):
+    """No grip: wings out, over to one side."""
+    a = Art(120, 96)
+    a.img.paste(penguin_slip_body(), (20 * S, 4 * S))
+    a.turn(deg, 58, 92)
+    return a.done()
+
+
+def penguin_slip_body():
+    b = Art(80, 90)
+    penguin_foot(b, 48, 90)
+    penguin_foot(b, 27, 90)
+    penguin_body(b, wing=9)
+    return b.img
+
+
+def penguin_slide(down=None, size=None):
+    """On its belly; down = nose down by that many degrees, on the ground at its lowest point."""
     C, a = PEN, Art(116, 48)
     for dy in (0, 7):
         a.paint(a.tube([(16, 30 + dy, 3), (8, 27 + dy, 3), (2.5, 23 + dy, 2)]), C["deep" if dy == 0 else "orange"])
@@ -472,7 +571,14 @@ def penguin_slide():
     w = a.tube([(66, 28, 5.5), (50, 27, 6), (34, 21, 3)])
     a.paint(w, C["dark"])
     a.shade(w, C["coat"], 0, -2)
-    return a.done()
+    if down is None:
+        return a.done()
+    b = Art(132, 132)
+    b.img.paste(a.img, (8 * S, 42 * S))
+    b.turn(-down, 66, 66)
+    low = b.img.getbbox()[3]
+    b.img = ImageChops.offset(b.img, 0, b.img.height - low)
+    return b.done(size=size)
 
 
 # ---- Maltese -----------------------------------------------------------------
@@ -598,14 +704,14 @@ def maltese_tail(a, x, y, wag):
     curls(a, t, x - 13, y - 26, x + 16, y + 4, 32, 7)
 
 
-def maltese_run(ph):
+def maltese_run(ph, walk=False):
     C, a = MAL, Art(150, 98)
-    bob = 1.5 * math.cos(4 * math.pi * ph)
+    bob = (.7 if walk else 1.5) * math.cos(4 * math.pi * ph)
     y, wag = 62 + bob, math.sin(2 * math.pi * ph)
     def legs(near):
         for i, (hx, hy, bend) in enumerate(((46, y + 6, -1), (88, y + 7, 1))):
             hx += 0 if near else 6
-            fx, fy = stride(ph + (.5 if (i == 0) == near else 0) + i * .06, 13, 9)
+            fx, fy = step_at(ph, near, i, walk, 9)
             h, k, f = leg_points((hx, hy), (hx + fx, 92 + fy), 13, 15, bend)
             maltese_leg(a, [(*h, 9 if i == 0 else 8), (*k, 6.4), (*f, 5)], (f[0] + 1, f[1] + 1.2), near, 40 + 10 * i)
     legs(False)
@@ -618,7 +724,36 @@ def maltese_run(ph):
     curls(a, m, 31, y - 13, 108, y + 15, 23)
     legs(True)
     a.paint(a.oval(104, y - 6, 17, 7), C["soft"], m)
-    maltese_head(a, 106, y - 23 - bob * .4, flap=1 + 1.6 * math.cos(4 * math.pi * ph + 1), tongue=True)
+    maltese_head(a, 106, y - 23 - bob * .4, flap=(.4 if walk else 1) + (.5 if walk else 1.6) * math.cos(4 * math.pi * ph + 1), tongue=not walk)
+    return a.done(rim=C["dark"])
+
+
+def maltese_gallop(ph, size=1):
+    C, a = MAL, Art(200, 98)
+    _, _, _, _, up, long, nod = gallop(ph, size)
+    y, back = 63 - up, -4 * min(long, 0)
+    hx, sx = 68 - 5 * long, 110 + 4 * long
+
+    def legs(near):
+        fore, fs, hind, hs = gallop(ph + (0 if near else .07), size)[:4]
+        for i, (x, hy, bend, ang, s) in enumerate(((hx, y + 3, -1, hind, hs), (sx, y + 4, 1, fore, fs))):
+            hip = (x + (0 if near else 5), hy)
+            foot = gallop_foot(hip, ang, 33 * s, 92)
+            h, k, f = leg_points(hip, foot, 16, 18, bend)
+            maltese_leg(a, [(*h, 9 if i == 0 else 8), (*k, 6.4), (*f, 5)], (f[0] + 1, f[1] + 1.2), near, 40 + 10 * i)
+
+    legs(False)
+    maltese_tail(a, hx - 11, y - 6, 3 * math.sin(2 * math.pi * ph) - 3)
+    mid = (hx + sx) / 2
+    body = curly(a, [(hx - 1, y, 15), (mid - 10, y + 1 - back, 14.5), (mid + 8, y + 1 - back * .8, 14.5), (sx + 2, y - 1, 16)], 21)
+    chest = curly(a, [(sx + 6, y - 5, 14), (sx + 13, y - 11 + nod, 12)], 22)
+    m = union(body, chest)
+    a.paint(m, C["base"])
+    a.shade(m, C["dark"], -.6, 2)
+    curls(a, m, hx - 14, y - 15 - back, sx + 20, y + 15, 23)
+    legs(True)
+    a.paint(a.oval(sx + 16, y - 4, 17, 7), C["soft"], m)
+    maltese_head(a, sx + 19, y - 19 + nod, flap=3.5 + 2 * math.cos(2 * math.pi * ph + 1), tongue=True)
     return a.done(rim=C["dark"])
 
 
@@ -763,6 +898,23 @@ def pterosaur(ph):
 
 # ---- scenery -----------------------------------------------------------------
 
+def fish(turn, back=False):
+    a = Art(40, 40)
+    tail = a.corner([(11, 20), (3, 13), (5, 20), (3, 27)], 1.2)
+    fins = union(a.corner([(18, 14), (25, 9), (27, 15)], 1), a.corner([(19, 26), (23, 30), (25, 25)], 1))
+    a.paint(union(tail, fins), "D9720A")
+    body = a.tube([(10, 20, 2.5), (18, 20, 6.5), (27, 20, 6.5), (34, 20.5, 3)])
+    a.paint(body, "FF9A1F")
+    a.paint(a.tube([(14, 25, 2), (24, 27, 3.5), (33, 24, 2)]), "FFE0A8", body)
+    a.shade(body, "FFC267", 0, -1.6)
+    a.paint(a.oval(29, 18, 2.4, 2.4), "FFFFFF")
+    a.paint(a.oval(29.6, 18, 1.3, 1.3), "26211F")
+    a.turn(-turn, 20, 20)
+    if back:
+        a.img = a.img.transpose(Image.FLIP_LEFT_RIGHT)
+    return a.done()
+
+
 def heart():
     a = Art(24, 22)
     m = a.patch([(12, 21), (3.5, 13), (1.5, 6.5), (6.5, 1.8), (12, 5.6), (17.5, 1.8), (22.5, 6.5), (20.5, 13)])
@@ -804,22 +956,32 @@ def cactus(kind):
 
 # ---- output ------------------------------------------------------------------
 
-def loop(f, n):
-    return [f(i / n) for i in range(n)]
+def loop(f, n, *how):
+    return [f(i / n, *how) for i in range(n)]
+
+
+CHICK, CHICK_SLIDE = (44, 50), (72, 72)          # the penguin at 0.55
 
 
 def poses():
     """{animal: {pose: frames}}, in the order of the enums in extras.h."""
     return {
-        "DOG": {"RUN": loop(dog_run, 6), "SIT": [dog_sit(0), dog_sit(1)], "SLEEP": [dog_sleep(0), dog_sleep(1)]},
+        "DOG": {"RUN": loop(dog_run, 6), "SIT": [dog_sit(0), dog_sit(1)], "SLEEP": [dog_sleep(0), dog_sleep(1)],
+                "GALLOP": loop(dog_gallop, 6),
+                "WALK": loop(dog_run, 6, True), "CANTER": loop(dog_gallop, 6, CANTER)},
         "CAT": {"RUN": loop(cat_run, 6), "SIT": [cat_sit(0), cat_sit(1)], "SLEEP": [cat_sleep(0), cat_sleep(1)]},
         "PENGUIN": {"RUN": loop(penguin_walk, 6), "SIT": [penguin_sit(0), penguin_sit(1), penguin_look()],
-                    "SLEEP": [penguin_sleep(0), penguin_sleep(1)], "SLIDE": [penguin_slide()]},
+                    "SLEEP": [penguin_sleep(0), penguin_sleep(1)], "SLIDE": [penguin_slide()],
+                    "SLIP": [penguin_slip(-13), penguin_slip(13)]},
         "MALTESE": {"RUN": loop(maltese_run, 6), "SIT": [maltese_sit(0), maltese_sit(1)],
-                    "SLEEP": [maltese_sleep(0), maltese_sleep(1)]},
+                    "SLEEP": [maltese_sleep(0), maltese_sleep(1)], "GALLOP": loop(maltese_gallop, 6),
+                    "WALK": loop(maltese_run, 6, True), "CANTER": loop(maltese_gallop, 6, CANTER)},
+        "CHICK": {"RUN": loop(penguin_walk, 6, CHICK), "SIT": [penguin_sit(0, CHICK), penguin_sit(1, CHICK), penguin_look(CHICK)],
+                  "SLIDE": [penguin_slide(d, CHICK_SLIDE) for d in (0, 31, 58, -45)]},
         "DINO": {"RUN": loop(dino, 6), "SIT": [dino(run=False, jaw=.1), dino(run=False, jaw=1), dino(run=False, jaw=.7, hit=True)]},
         "SCENE": {"HEART": [heart()], "CLOUD": [cloud()], "CACTUS": [cactus(i) for i in range(3)],
-                  "FLYER": loop(pterosaur, 6)},
+                  "FLYER": loop(pterosaur, 6),
+                  "FISH": [fish(-55), fish(0), fish(55), fish(-15, True)]},
     }
 
 
@@ -869,7 +1031,7 @@ def main(out, preview=None):
             fs = [f[y0:, x0:x1] for f in fs]
             h, w = fs[0].shape[:2]
             # The penguin and the dino keep their place from pose to pose, the rest is centred.
-            left = x0 - seen.shape[1] // 2 if animal in ("PENGUIN", "DINO") else -(w // 2)
+            left = x0 - seen.shape[1] // 2 if animal in ("PENGUIN", "CHICK", "DINO") else -(w // 2)
             poses_c.append(f"    [ANIMAL_{animal}][POSE_{pose}] = {{ {len(frames_c)}, {len(fs)}, {w}, {h}, {left} }},")
             for f in fs:
                 frames_c.append(len(blob))
@@ -888,7 +1050,7 @@ def main(out, preview=None):
         f.write("};\n")
     print(f"wrote {out}: {len(frames_c)} frames, {len(blob)} B")
     if preview:
-        cw, ch, cols = 150, 100, 6
+        cw, ch, cols = 200, 100, 6
         im = Image.new("RGB", (cw * cols, ch * -(-len(sheet) // cols)), (8, 8, 16))
         for i, f in enumerate(sheet):
             s = Image.fromarray((np.dstack([f[..., :3], f[..., 3] * 255 / 64])).clip(0, 255).astype(np.uint8), "RGBA")

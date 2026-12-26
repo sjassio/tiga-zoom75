@@ -28,6 +28,11 @@ static int s_scroll;
 static u32 s_wpm16;               /* eased typing speed, in 1/16 WPM */
 static u32 s_phase;               /* place in the stride, in 1/1024 frame */
 static u32 s_run_ms;
+static u8  s_gallop;              /* the dogs stretch out at high speed */
+#define GALLOP_ON     65u         /* WPM */
+#define GALLOP_OFF    55u
+
+static int pet(void) { return g_pet < PET_COUNT ? g_pet : ANIMAL_DOG; }
 
 /* Advance the run to now. 1 when there is something new to draw. */
 static int run_step(u32 now)
@@ -41,15 +46,19 @@ static int run_step(u32 now)
     s_wpm16 = (s_wpm16 * (PACE_EASE_MS - dt) + want * 16u * dt) / PACE_EASE_MS;
 
     /* frames a second: 4 at a crawl, 25 at 60 WPM, 46 at 120 (6 make a stride) */
-    u32 milli_fps = 4000u + s_wpm16 * 350u / 16u;
+    u32 wpm = s_wpm16 / 16u, milli_fps = 4000u + s_wpm16 * 350u / 16u;
+    s_gallop = animal_has(pet(), POSE_GALLOP) && wpm >= (s_gallop ? GALLOP_OFF : GALLOP_ON);
+    /* fewer, much longer strides: otherwise the legs are a blur */
+    if (s_gallop) milli_fps = milli_fps * 7u / 10u;
     u32 was = s_phase >> 10;
     s_phase += milli_fps * dt * 1024u / 1000000u;
     u32 frames = (s_phase >> 10) - was;
     if (!frames) return 0;
     s_phase %= RUN_FRAMES << 10;
     s_step = (u8)(s_phase >> 10);
-    /* longer strides at speed: 9 pixels a frame, up to 15 */
-    s_scroll = (int)(((u32)s_scroll + frames * (9u + s_wpm16 / 16u / 20u)) % 80u);
+    /* longer strides at speed: 9 pixels a frame up to 15, in a gallop 16 up to 23 */
+    u32 px = s_gallop ? 10u + wpm / 9u : 9u + wpm / 20u;
+    s_scroll = (int)(((u32)s_scroll + frames * px) % 80u);
     return 1;
 }
 
@@ -70,13 +79,12 @@ static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     }
     if (!full) GfxFillRect(fb, 56, BOX_Y, 208, GROUND_Y - BOX_Y, bg);
 
-    int pet = g_pet < PET_COUNT ? g_pet : ANIMAL_DOG;
     int pose = POSE_SIT, frame = SIT_STILL, up = 0;
-    if (s_mode == M_RUN)   { pose = POSE_RUN; frame = s_step; }
+    if (s_mode == M_RUN)   { pose = s_gallop ? POSE_GALLOP : POSE_RUN; frame = s_step; }
     if (s_mode == M_SIT)   frame = s_step % 16u == 15u ? SIT_BLINK : SIT_STILL;
     if (s_mode == M_NAP)   { pose = POSE_SLEEP; frame = s_step & 1; }
     if (s_mode == M_PARTY) { pose = POSE_RUN; up = GfxSinQ12((s_step % 12) * 15) * 14 >> 12; }
-    Box b = animal_draw(fb, pet, pose, frame, LCD_W / 2, GROUND_Y - up, bg);
+    Box b = animal_draw(fb, pet(), pose, frame, LCD_W / 2, GROUND_Y - up, bg);
     if (s_mode == M_PARTY) {
         animal_draw(fb, ANIMAL_SCENE, POSE_HEART, 0, 74, 80 - up / 2, bg);
         animal_draw(fb, ANIMAL_SCENE, POSE_HEART, 0, 246, 70 - up / 2, bg);
@@ -103,7 +111,7 @@ static int pet_tick(u32 now)
     if (s_mode == M_PARTY && now - s_party_ms < PARTY_MS) mode = M_PARTY;
     if (mode != s_mode) {
         s_mode = mode; s_step = 0; s_step_ms = s_run_ms = now;
-        s_wpm16 = s_phase = 0;
+        s_wpm16 = s_phase = 0; s_gallop = 0;
         return 1;
     }
     if (mode == M_RUN) return run_step(now) | again;

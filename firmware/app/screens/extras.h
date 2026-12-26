@@ -59,14 +59,16 @@ void draw_word(GfxFb *fb, const char *s, GfxColor fg, GfxColor bg);      /* the 
  * can be chosen as the pet. */
 enum { ANIMAL_DOG, ANIMAL_CAT, ANIMAL_PENGUIN, ANIMAL_MALTESE, ANIMAL_DINO, ANIMAL_SCENE, ANIMAL_COUNT };
 #define PET_COUNT 4
-enum { POSE_RUN, POSE_SIT, POSE_SLEEP, POSE_SLIDE, POSE_COUNT };     /* slide: penguin only */
+enum { POSE_RUN, POSE_SIT, POSE_SLEEP, POSE_SLIDE, POSE_GALLOP, POSE_COUNT };
+                                            /* slide: penguin only; gallop: the dogs */
 enum { POSE_HEART, POSE_CLOUD, POSE_CACTUS, POSE_FLYER };                      /* of ANIMAL_SCENE */
-#define RUN_FRAMES 6                        /* one stride */
+#define RUN_FRAMES 6                        /* one stride, trot or gallop */
 enum { SIT_STILL, SIT_BLINK, SIT_LOOK };    /* frames of POSE_SIT; look: penguin only */
 enum { DINO_STILL, DINO_ROAR, DINO_HIT };   /* frames of the dino's POSE_SIT */
 typedef struct { int x, y, w, h; } Box;
 /* x = the middle, ground = the row under the feet. Returns the box to clear
  * before the next frame. The plain version is all in one colour. */
+int  animal_has(int animal, int pose);
 Box  animal_draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground, GfxColor bg);
 Box  animal_draw_plain(GfxFb *fb, int animal, int pose, int frame, int x, int ground,
                        GfxColor c, GfxColor bg);

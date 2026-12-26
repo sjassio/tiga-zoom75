@@ -119,7 +119,8 @@ numbers; on the keyboard they look the same.
   the settings.
   A Saturday or Sunday without typing does not break the streak.
 - **Typing pet**: a dog, cat, penguin or Maltese (choose in the settings) that
-  runs while you type, faster when you type faster,
+  runs while you type, faster when you type faster (the dogs break into a gallop
+  from about 65 WPM),
   sits down when you stop, falls asleep after 20 seconds and jumps when you
   beat a record. The time stays on top.
 - **Combo**: every typing key adds one, a pause of 2 seconds ends it. The count

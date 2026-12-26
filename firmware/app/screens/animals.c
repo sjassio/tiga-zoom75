@@ -41,6 +41,8 @@ static Box draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground,
     return b;
 }
 
+int animal_has(int animal, int pose) { return ANIMAL_POSES[animal][pose].frames != 0; }
+
 Box animal_draw(GfxFb *fb, int animal, int pose, int frame, int x, int ground, GfxColor bg)
 {
     return draw(fb, animal, pose, frame, x, ground, (const GfxColor *)0, bg);

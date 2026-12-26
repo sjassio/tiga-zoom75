@@ -60,7 +60,7 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     GfxDrawText(fb, mf, x, 46, t, ink);
     t[0] = 'o'; t[1] = 'f'; t[2] = ' ';
     n = 3 + fmt_num(t + 3, goal);
-    for (const char *p = " keys"; *p; ) t[n++] = *p++;
+    for (const char *p = " target"; *p; ) t[n++] = *p++;
     t[n] = 0;
     GfxDrawText(fb, sf, x, 74, t, dim);
 

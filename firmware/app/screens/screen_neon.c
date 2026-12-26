@@ -232,7 +232,7 @@ volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
 volatile u8 g_wpm_avg_hours __attribute__((used)) = 1;
 
 #define SET_ROWS 12         /* eleven settings + "Done" */
-#define SET_VISIBLE 7       /* rows that fit on screen; the list scrolls */
+#define SET_VISIBLE 6       /* rows that fit on screen; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
 static const SetColor SET_FG[] = {      /* same presets as the app */
     { "White", 0xFFFF }, { "Cyan", 0x2D13 }, { "Green", 0x84C0 },
@@ -512,7 +512,7 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
         "Avg WPM", "Daily Goal", "Pet", "Screensaver", "Done",
     };
     const GfxFont *f = &SET_FONT;
-    const int rh = 24;
+    const int rh = 27;                   /* leaves a few pixels free at the edges */
     int first = (s_set_active && s_set_sel >= SET_VISIBLE) ? s_set_sel - SET_VISIBLE + 1 : 0;
     int top = y0 + (H - SET_VISIBLE * rh) / 2;
     if (s_set_active)                    /* bar first, so it cannot cut text */
@@ -942,8 +942,13 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         int full = live_was != s_live_page || GfxIsScreenChangeFrame()
                 || ink != s_live_ink || bg != s_live_bg;
         s_live_ink = ink; s_live_bg = bg;
+        if (full) GfxFbClear(fb, bg);
+        /* nothing on these pages touches the edge of the screen */
+        GfxClip saved = GfxFbPushClip(fb, (GfxBoundingBox){
+            PAGE_EDGE, PAGE_EDGE, LCD_W - 2 * PAGE_EDGE, LCD_H - 2 * PAGE_EDGE });
         if (ep) ep->draw(fb, ink, bg, full);
         else    saver_draw(fb, ink, bg, full);
+        GfxFbPopClip(fb, saved);
         return;
     }
     if (s_page == PAGE_SET) {

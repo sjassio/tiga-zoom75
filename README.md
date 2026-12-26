@@ -120,9 +120,11 @@ numbers; on the keyboard they look the same.
 - **Typing pet**: a dog, cat or penguin (choose in the settings) that runs while you type, faster when you type faster,
   sits down when you stop, falls asleep after 20 seconds and jumps when you
   beat a record. The time stays on top.
-- **Combo**: every typing key adds one, a pause of 3 seconds ends it. The keys
-  get hotter colours and more sparks at 25, 50, 100 and 200.
-- **Dino jump**: jump over the boulders. Fn+Enter starts it and jumps; no other key is
+- **Combo**: every typing key adds one, a pause of 3 seconds ends it. The count
+  fills the screen, with more colour and confetti as it grows, and a big moment at
+  25, 50, 100 and every 100 after that.
+- **Dino jump**: an endless run through the desert that gets faster and faster.
+  Jump over the cacti; day and night change places every 500 points. Fn+Enter starts it and jumps; no other key is
   used, so playing does not type on your computer.
 - **Screensaver**: after a minute without typing the clock makes way for a
   penguin, until the next key or until the

@@ -374,7 +374,6 @@ static void handle_input(void)
                 continue;
             }
             if (top == &s_neon_scr && neon_on_extra_page()) {
-                if (is_typing_key(ev.code)) label_key(ev.code);     /* for the combo page */
                 neon_extra_key(ev.code);
                 continue;
             }

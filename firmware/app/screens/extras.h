@@ -37,6 +37,7 @@ void saver_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full);
 extern volatile u8 g_pet;                   /* which animal the pet is; host-pokeable */
 
 /* Drawing helpers shared with the main pages (screen_neon.c). */
+#define PAGE_EDGE 3                         /* kept free all round */
 #define PAGE_SIDE 12                        /* gap to the side edges */
 u16  blend565(u16 fg, u16 bg, int num, int den);
 int  u2s(char *b, u32 v);                   /* digits, no terminator */

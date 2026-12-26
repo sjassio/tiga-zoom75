@@ -2,14 +2,15 @@
 #include "stats.h"
 #include "wpm.h"
 
-/* Typing pet: a cat that runs while you type, faster when you type faster,
+/* Typing pet: an animal that runs while you type, faster when you type faster,
  * sits down when you stop, falls asleep after a while and jumps for joy when
  * you beat a record. */
 
-#define SCALE     5
+/* Which animal: ANIMAL_DOG, _CAT or _PENGUIN, chosen on the settings page. */
+volatile u8 g_pet __attribute__((used)) = ANIMAL_DOG;
+
 #define GROUND_Y  146
-#define CAT_X     94
-#define BOX_Y     42              /* the band the cat moves in */
+#define BOX_Y     42              /* the band the animal moves in */
 #define SIT_MS    1500u
 #define NAP_MS    20000u
 #define PARTY_MS  4000u
@@ -33,9 +34,10 @@ static void heart(GfxFb *fb, int x, int y, int s, GfxColor c)
 static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
     GfxColor dim = blend565(ink, bg, 1, 2);
-    static u8 s_minute = 0xFFu;
+    static u8 s_minute = 0xFFu, s_pet = 0xFFu;
     lcd_rtc_live_t rt; lcd_rtc_get_live(&rt);
-    if (full || rt.minute != s_minute) {
+    if (full || rt.minute != s_minute || g_pet != s_pet) {
+        s_pet = g_pet;
         s_minute = rt.minute;
         full = 1;
         GfxFbClear(fb, bg);
@@ -44,20 +46,21 @@ static void pet_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     }
     if (!full) GfxFillRect(fb, 60, BOX_Y, 200, GROUND_Y - BOX_Y, bg);
 
-    int pose = CAT_SIT, up = 0;
-    if (s_mode == M_RUN)   pose = s_step & 1 ? CAT_RUN2 : CAT_RUN1;
-    if (s_mode == M_NAP)   pose = CAT_SLEEP;
-    if (s_mode == M_PARTY) { pose = CAT_RUN1; up = GfxSinQ12((s_step % 12) * 15) * 30 >> 12; }
-    int x = s_mode == M_RUN || s_mode == M_PARTY ? CAT_X
-                                                 : (LCD_W - cat_width(pose) * SCALE) / 2;
-    cat_draw(fb, pose, x, GROUND_Y - cat_height(pose) * SCALE - up, SCALE, ink, bg);
+    int pet = g_pet < PET_COUNT ? g_pet : ANIMAL_DOG;
+    int scale = pet == ANIMAL_PENGUIN ? 4 : 5;        /* it stands upright */
+    int pose = POSE_SIT, up = 0;
+    if (s_mode == M_RUN)   pose = s_step & 1 ? POSE_RUN2 : POSE_RUN1;
+    if (s_mode == M_NAP)   pose = POSE_SLEEP;
+    if (s_mode == M_PARTY) { pose = POSE_RUN1; up = GfxSinQ12((s_step % 12) * 15) * 18 >> 12; }
+    int w = animal_width(pet, pose) * scale, h = animal_height(pet, pose) * scale;
+    animal_draw(fb, pet, pose, (LCD_W - w) / 2, GROUND_Y - h - up, scale, ink, bg);
     if (s_mode == M_PARTY) {
         heart(fb, 66, 76 - up / 2, 3, ink);
         heart(fb, 236, 62 - up / 2, 3, ink);
     }
     if (s_mode == M_NAP)                  /* z, zz, zzz */
         for (int i = 0; i <= s_step % 3; i++)
-            GfxDrawText(fb, &font_montserrat_14, 214 + i * 12, 86 - i * 13, "z", dim);
+            GfxDrawText(fb, &font_montserrat_14, (LCD_W + w) / 2 - 4 + i * 12, GROUND_Y - h - 8 - i * 11, "z", dim);
 
     /* the ground, with gaps that run past */
     GfxFillRect(fb, 0, GROUND_Y, LCD_W, 2, dim);

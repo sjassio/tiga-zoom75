@@ -2,7 +2,8 @@
 #include "stats.h"
 
 /* Daily goal: a ring that fills up to the number of keys you aim for, and the
- * number of days in a row it was reached (stats.c). Left / Right change it. */
+ * number of days in a row it was reached (stats.c). The goal is your own daily average, or
+ * the number chosen on the settings page. */
 
 #define RING_X  84
 #define RING_Y  96
@@ -45,8 +46,10 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 
     GfxFbClear(fb, bg);
     GfxDrawText(fb, sf, PAGE_SIDE, 6, "DAILY GOAL", ink);
-    static const char HINT[] = "< >  change";
-    GfxDrawText(fb, sf, LCD_W - PAGE_SIDE - GfxTextWidth(sf, HINT), 6, HINT, dim);
+    if (g_stats.goal == 0u) {
+        static const char AVG[] = "your average";
+        GfxDrawText(fb, sf, LCD_W - PAGE_SIDE - GfxTextWidth(sf, AVG), 6, AVG, dim);
+    }
 
     ring(fb, pct, ink, blend565(ink, bg, 1, 5), bg);
     n = u2s(t, pct); t[n++] = '%'; t[n] = 0;
@@ -73,16 +76,10 @@ static int goal_tick(u32 now)
 {
     static u32 shown, last_ms;
     if (now - last_ms < 250u) return 0;              /* a burst of keys: one redraw */
-    u32 k = g_stats.today * 31u + stats_goal() * 7u + stats_streak() * 65537u;
+    u32 k = g_stats.today * 31u + stats_goal() * 7u + (g_stats.goal == 0u) + stats_streak() * 65537u;
     if (k == shown) return 0;
     shown = k; last_ms = now;
     return 1;
 }
 
-static void goal_key(u8 code)
-{
-    if (code == 0x50) stats_goal_step(-1);           /* Left */
-    else if (code == 0x4F) stats_goal_step(+1);      /* Right */
-}
-
-const ExtraPage page_goal = { .draw = goal_draw, .tick = goal_tick, .key = goal_key };
+const ExtraPage page_goal = { .draw = goal_draw, .tick = goal_tick };

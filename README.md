@@ -18,8 +18,9 @@ with animations and pictures. This replaces it with a screen that is actually
   counts key presses only, never which keys: no keylogger.
 - 🔠 **CAPS, FN and connection indicators** (Bluetooth 1-3, 2.4 GHz, cable), and a big
   clean **clock** synced to your Mac.
-- 🐈 **Something fun, one page each**: a cat that runs while you type, a combo
-  counter, a small jumping game, a daily goal with a streak, and a screensaver.
+- 🐕 **Something fun, one page each**: a dog, cat or penguin that runs while you
+  type, a combo counter, a dinosaur jumping game, a daily goal with a streak, and
+  a penguin screensaver.
 - ⚙️ **Set everything on the keyboard itself**: colours, layout, time format,
   type screen on/off, sleep. A Mac menu bar app is included but optional.
 - 🔒 **Nothing is flashed.** Switch the keyboard off and on and the original
@@ -56,10 +57,10 @@ the Mac app and the installer.
 | **NEW RECORD** when you beat your best | **Your own colours**, picked with the arrow keys |
 | ![Daily goal](docs/screens/goal.png) | ![Typing pet](docs/screens/pet.png) |
 | **Daily goal** and the days in a row you reached it | **Typing pet**: runs as fast as you type |
-| ![Combo](docs/screens/combo.png) | ![Cat jump](docs/screens/game.png) |
-| **Combo**: how long can you keep typing? | **Cat jump**, a game with one button |
-| ![Screensaver: Life](docs/screens/saver-life.png) | ![Screensaver: 3D shape](docs/screens/saver-shape.png) |
-| **Screensaver**: Game of Life | **Screensaver**: a turning 3D shape |
+| ![Combo](docs/screens/combo.png) | ![Dino jump](docs/screens/game.png) |
+| **Combo**: how long can you keep typing? | **Dino jump**, a game with one button |
+| ![Screensaver](docs/screens/saver-walk.png) | ![Screensaver](docs/screens/saver-slide.png) |
+| **Screensaver**: a penguin walks in... | ...and slides off again |
 
 These are rendered on a Mac from the firmware's own drawing code, with sample
 numbers; on the keyboard they look the same.
@@ -111,18 +112,20 @@ numbers; on the keyboard they look the same.
   and your best day. Beat a record and the clock page celebrates it with
   **NEW RECORD** (straight away, or as soon as you are back on the clock
   page). Only the number of key presses is counted, never which keys.
-- **Daily goal**: a ring that fills up to the number of keys you aim for (choose
-  it with ← and →, 1.000 to 30.000), and how many days in a row you reached it.
+- **Daily goal**: a ring that fills up to your goal, and how many days in a row you
+  reached it. The goal is your own average over the last 7 days you typed (days
+  under 500 keys are left out; 5.000 until there is one), or a number you choose in
+  the settings.
   A Saturday or Sunday without typing does not break the streak.
-- **Typing pet**: a cat that runs while you type, faster when you type faster,
+- **Typing pet**: a dog, cat or penguin (choose in the settings) that runs while you type, faster when you type faster,
   sits down when you stop, falls asleep after 20 seconds and jumps when you
   beat a record. The time stays on top.
 - **Combo**: every typing key adds one, a pause of 3 seconds ends it. The keys
   get hotter colours and more sparks at 25, 50, 100 and 200.
-- **Cat jump**: a small game. Fn+Enter starts it and jumps; no other key is
+- **Dino jump**: jump over the boulders. Fn+Enter starts it and jumps; no other key is
   used, so playing does not type on your computer.
-- **Screensaver**: after a minute without typing the clock makes way for Game of
-  Life, a turning 3D shape or a bouncing ball, until the next key or until the
+- **Screensaver**: after a minute without typing the clock makes way for a
+  penguin in the snow, until the next key or until the
   screen goes to sleep. It does not start while a focus timer is on.
 - **Settings page** on the keyboard itself: colours, time format, layout, fade
   effect and screen sleep.
@@ -181,7 +184,7 @@ When it says `Done: the Tiga screen is running` you are set.
 Press **Fn+PgUp** for the next page and **Fn+PgDn** for the previous one:
 
 **Clock** → **Focus** → **Settings** → **Stats** → **Daily goal** → **Pet** →
-**Combo** → **Cat jump** → back to **Clock**
+**Combo** → **Dino jump** → back to **Clock**
 
 Typing shows the big key echo on the clock page, or also on the focus, settings
 and stats pages if you set **Type Screen** to **All pages**. Keys a page uses itself (such as Esc and the
@@ -195,8 +198,7 @@ arrows on the focus page) are never echoed.
 | **←** / **→** on the focus page | Choose the timer length (while it is not running) |
 | **Fn+Enter** on the focus page | Start, pause, resume; dismiss "Time for a break" |
 | **Esc** on the focus page | Stop and reset the timer |
-| **←** / **→** on the daily goal page | Lower / raise the goal by 1.000 keys |
-| **Fn+Enter** on the Cat jump page | Start, jump |
+| **Fn+Enter** on the Dino jump page | Start, jump |
 | **Fn+Enter** | On the settings page: open the list. In the list: change the selected setting |
 | **Fn+PgUp** / **Fn+PgDn** in the list | Move the selection down / up |
 | **↓** or **→** on the settings page | Open the list |
@@ -233,7 +235,9 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 | **Fade Effect** | Short, Normal, Long (how long a key stays on screen), Off (it disappears without fading) |
 | **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
 | **Avg WPM** | 1 hour, 24 hours (the window of the average WPM on the stats page) |
-| **Screensaver** | Mix (a different one each time), Life, 3D shape, Bounce, Off |
+| **Daily Goal** | Average (of your past days), or 1.000 to 30.000 keys |
+| **Pet** | Dog, Cat, Penguin |
+| **Screensaver** | Penguin, Off |
 
 Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
 also closes by itself after 20 seconds without a key. Changes apply at once.

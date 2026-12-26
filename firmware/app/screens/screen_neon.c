@@ -231,7 +231,7 @@ volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
 /* Average WPM on the stats page: over the last 1 or 24 hours. Host-pokeable. */
 volatile u8 g_wpm_avg_hours __attribute__((used)) = 1;
 
-#define SET_ROWS 10         /* nine settings + "Done" */
+#define SET_ROWS 12         /* eleven settings + "Done" */
 #define SET_VISIBLE 7       /* rows that fit on screen; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
 static const SetColor SET_FG[] = {      /* same presets as the app */
@@ -352,7 +352,8 @@ static const char *set_value(int row)
     };
     static const char *const DUR[]    = { "Short", "Normal", "Long", "Off" };
     static const char *const SLEEP[]  = { "Off", "1 min", "2 min", "5 min", "10 min" };
-    static const char *const SAVER[]  = { "Mix", "Life", "3D shape", "Bounce", "Off" };
+    static const char *const PET[]    = { "Dog", "Cat", "Penguin" };
+    static char goal[12];
     int i;
     switch (row) {
     case 0: i = set_color_idx(SET_FG, 6, (u16)g_clock_fg); return i < 0 ? "Custom" : SET_FG[i].name;
@@ -363,7 +364,12 @@ static const char *set_value(int row)
     case 5: i = set_duration_idx(); return i < 0 ? "Custom" : DUR[i];
     case 6: return SLEEP[g_sleep_idx < 5 ? g_sleep_idx : 3];
     case 7: return g_wpm_avg_hours > 1u ? "24 hours" : "1 hour";
-    case 8: return SAVER[g_saver < SAVER_COUNT ? g_saver : 0];
+    case 8:
+        if (g_stats.goal == 0u) return "Average";
+        fmt_num(goal, stats_goal());
+        return goal;
+    case 9: return PET[g_pet < PET_COUNT ? g_pet : 0];
+    case 10: return g_saver == SAVER_OFF ? "Off" : "Penguin";
     default: return "";
     }
 }
@@ -476,7 +482,9 @@ void neon_settings_change(int dir)
         break;
     case 6: g_sleep_idx = (u8)set_step(g_sleep_idx < 5 ? g_sleep_idx : 3, 5, dir); break;
     case 7: g_wpm_avg_hours = g_wpm_avg_hours > 1u ? 1u : 24u; break;
-    case 8: g_saver = (u8)set_step(g_saver < SAVER_COUNT ? g_saver : 0, SAVER_COUNT, dir); break;
+    case 8: stats_goal_step(dir); break;
+    case 9: g_pet = (u8)set_step(g_pet < PET_COUNT ? g_pet : 0, PET_COUNT, dir); break;
+    case 10: g_saver = g_saver == SAVER_OFF ? SAVER_PENGUIN : SAVER_OFF; break;
     default: if (dir > 0) s_set_active = 0; break;   /* "Done": step out */
     }
     neon_redraw();
@@ -501,7 +509,7 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
 {
     static const char *const NAME[SET_ROWS] = {
         "Text", "Background", "Time", "Layout", "Type Screen", "Fade Effect", "Sleep",
-        "Avg WPM", "Screensaver", "Done",
+        "Avg WPM", "Daily Goal", "Pet", "Screensaver", "Done",
     };
     const GfxFont *f = &SET_FONT;
     const int rh = 24;

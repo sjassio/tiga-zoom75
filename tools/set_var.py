@@ -20,7 +20,8 @@ from live import redraw, require_running, symbols, write  # noqa: E402
 FMT = {"u8": "B", "u16": "H"}
 # Only these may be written: plain settings, nothing that could crash the screen.
 ALLOWED = {"g_kbd_layout", "g_type_hold_ms", "g_type_fade_ms", "g_clock_fg", "g_clock_bg",
-           "g_clock_12h", "g_sleep_idx", "g_focus_min", "g_type_echo", "g_wpm_avg_hours", "g_saver"}
+           "g_clock_12h", "g_sleep_idx", "g_focus_min", "g_type_echo", "g_wpm_avg_hours", "g_saver",
+           "g_pet"}
 
 
 async def main(args, board):

@@ -71,9 +71,14 @@ static int roll(void)
         g_stats.streak = 0;
         g_stats.combo_best = 0;
         g_stats.game_best = 0;
+        for (u32 i = 0; i < STATS_DAYS; i++) g_stats.days[i] = 0;
     }
     if (g_stats.year != rt.year || g_stats.month != rt.month || g_stats.day != rt.day) {
         u32 carried = 0;
+        if (g_stats.year && g_stats.today >= STATS_DAY_MIN) {
+            for (u32 i = STATS_DAYS - 1u; i > 0u; i--) g_stats.days[i] = g_stats.days[i - 1u];
+            g_stats.days[0] = (u16)(g_stats.today > 0xFFFFu ? 0xFFFFu : g_stats.today);
+        }
         if (g_stats.year &&
             days_from_civil(rt.year, rt.month, rt.day)
               - days_from_civil(g_stats.year, g_stats.month, g_stats.day) == 1)
@@ -102,10 +107,16 @@ void stats_tick(void)
 
 /* ---- daily goal ------------------------------------------------------------ */
 
+/* The number chosen in the settings, or the average of the last days with
+ * typing, today left out, rounded to 100: it stays the same all day. */
 u32 stats_goal(void)
 {
     u32 g = g_stats.goal;
-    return g >= STATS_GOAL_STEP && g <= STATS_GOAL_MAX ? g : STATS_GOAL_DEFAULT;
+    if (g >= STATS_GOAL_STEP && g <= STATS_GOAL_MAX) return g;
+    u32 sum = 0, n = 0;
+    for (u32 i = 0; i < STATS_DAYS; i++)
+        if (g_stats.days[i]) { sum += g_stats.days[i]; n++; }
+    return n ? (sum / n + 50u) / 100u * 100u : STATS_GOAL_DEFAULT;
 }
 
 static u32 today_number(void)
@@ -142,9 +153,9 @@ static void goal_check(void)
 
 void stats_goal_step(int dir)
 {
-    u32 g = stats_goal();
-    if (dir > 0 && g + STATS_GOAL_STEP <= STATS_GOAL_MAX) g += STATS_GOAL_STEP;
-    if (dir < 0 && g > STATS_GOAL_STEP) g -= STATS_GOAL_STEP;
+    u32 g = g_stats.goal > STATS_GOAL_MAX ? 0u : g_stats.goal;
+    if (dir > 0) g = g + STATS_GOAL_STEP > STATS_GOAL_MAX ? 0u : g + STATS_GOAL_STEP;
+    else         g = g == 0u ? STATS_GOAL_MAX : g < STATS_GOAL_STEP ? 0u : g - STATS_GOAL_STEP;
     g_stats.goal = (u16)g;
 }
 

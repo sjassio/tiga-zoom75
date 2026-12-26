@@ -29,6 +29,8 @@
 #define STATS_WPM_MIN_MS     30000u        /* typing time needed before an average shows */
 #define STATS_WPM_NONE       0xFFFFFFFFu   /* stats_wpm_avg(): not enough typing yet */
 
+#define STATS_DAYS           7u            /* days the average goal looks back */
+
 typedef struct {
     u32 magic;
     u16 year;            /* date the hourly counts belong to; 0 = not started */
@@ -48,15 +50,18 @@ typedef struct {
     u16 wtime[24];       /* typing time of those keys, in units of 100 ms */
     /* added for the extra pages; 0 = no data */
     u32 goal_day;        /* day (since 1970) the daily goal was last reached */
-    u16 goal;            /* keys per day to aim for; 0 = STATS_GOAL_DEFAULT */
+    u16 goal;            /* keys per day to aim for; 0 = your average */
     u16 streak;          /* days in a row up to goal_day */
     u16 combo_best;
     u16 game_best;
+    u16 days[STATS_DAYS];/* keys on the last days with typing, newest first */
+    u16 _pad2;
 } stats_t;
 
 extern volatile stats_t g_stats;
 
-#define STATS_GOAL_DEFAULT 5000u
+#define STATS_GOAL_DEFAULT 5000u         /* until there is a day to average */
+#define STATS_DAY_MIN      500u          /* a day with fewer keys is a day off */
 #define STATS_GOAL_STEP    1000u
 #define STATS_GOAL_MAX     30000u
 
@@ -73,7 +78,7 @@ u32  stats_wpm_avg(int hours); /* average WPM over the last 1 or 24 hours of
                                 * typing time, or STATS_WPM_NONE */
 
 u32  stats_goal(void);         /* the daily goal, in keys */
-void stats_goal_step(int dir); /* one step up or down */
+void stats_goal_step(int dir); /* one step up or down, round through "average" */
 u32  stats_streak(void);       /* days in a row the goal was reached; Saturday
                                 * and Sunday never break it */
 

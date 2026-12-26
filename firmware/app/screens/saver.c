@@ -1,63 +1,91 @@
 #include "extras.h"
-#include "widget_life.h"
-#include "widget_wireframe.h"
-#include "widget_anim.h"
 
-/* Screensaver: after a minute without a key the clock page makes way for one
- * of the meletricks animations. Any key brings the clock back. */
+/* Screensaver: after a minute without a key the clock page makes way for a
+ * penguin in the snow. It waddles in, stops to look around, hops, then slides
+ * off on its belly. Any key brings the clock back. */
 
-volatile u8 g_saver __attribute__((used)) = SAVER_MIX;
+volatile u8 g_saver __attribute__((used)) = SAVER_PENGUIN;
 
-#define CELL 8
-#define COLS (LCD_W / CELL)
-#define ROWS (LCD_H / CELL)
-#define SEED_MS 4000u            /* a new pattern now and then: it never dies out */
+#define SCALE   4
+#define ICE_Y   150
+#define FLAKES  26
+#define STOP_X  116
+#define FRAME_MS 50u
 
-static u8 s_grid[COLS * ROWS], s_next[COLS * ROWS], s_drawn[COLS * ROWS];
-static LifeDemo s_life = {
-    .cell_px = CELL, .cols = COLS, .rows = ROWS, .step_interval_ms = 150,
-    .grid = s_grid, .next = s_next, .prev_drawn = s_drawn,
-};
-static WireframeDemo s_shape = { .size_pct = 240 };
-static AnimDemo s_bounce = { .w = LCD_W, .h = LCD_H };
-static u8  s_kind = SAVER_BOUNCE;   /* the first of a mix is then Life */
-static u32 s_seed_ms;
+enum { S_WALK, S_LOOK, S_HOP, S_SLIDE, S_AWAY };
+static u8  s_act;
+static u32 s_t;                          /* frames in this act */
+static int s_x;
+static u32 s_ms;
+static struct { s16 x, y; u8 size, speed; } s_snow[FLAKES];
+
+static int rnd(int n) { return (rand() & 0x7FFF) % n; }
+static void act(int a) { s_act = (u8)a; s_t = 0; }
 
 void saver_start(void)
 {
-    if (g_saver == SAVER_MIX) s_kind = s_kind >= SAVER_BOUNCE ? SAVER_LIFE : (u8)(s_kind + 1u);
-    else s_kind = g_saver;
-    if (s_kind == SAVER_LIFE) {
-        for (int i = 0; i < COLS * ROWS; i++) s_grid[i] = 0;
-        for (int i = 0; i < 14; i++) LifeDemoAddRandomPattern(&s_life);
-        s_seed_ms = fr_millis();
-    } else if (s_kind == SAVER_SHAPE) {
-        WireframeDemoSetShape(&s_shape,
-                              &WIREFRAME_SHAPES[(rand() & 0x7FFF) % WIREFRAME_SHAPE_COUNT]);
+    s_x = -18 * SCALE;
+    act(S_WALK);
+    s_ms = fr_millis();
+    for (int i = 0; i < FLAKES; i++) {
+        s_snow[i].x = (s16)rnd(LCD_W);
+        s_snow[i].y = (s16)rnd(ICE_Y - 4);
+        s_snow[i].size = (u8)(2 + rnd(2));
+        s_snow[i].speed = (u8)(1 + rnd(2));
     }
 }
 
 int saver_tick(void)
 {
-    if (s_kind == SAVER_SHAPE)  return WireframeDemoTick(&s_shape);
-    if (s_kind == SAVER_BOUNCE) return AnimDemoTick(&s_bounce);
     u32 now = fr_millis();
-    if (now - s_seed_ms >= SEED_MS) { s_seed_ms = now; LifeDemoAddRandomPattern(&s_life); }
-    return LifeDemoTick(&s_life);
+    if (now - s_ms < FRAME_MS) return 0;
+    s_ms = now;
+    s_t++;
+    switch (s_act) {
+    case S_WALK:  s_x += 1; if (s_x >= STOP_X) act(S_LOOK); break;
+    case S_LOOK:  if (s_t >= 60u) act(S_HOP); break;
+    case S_HOP:   if (s_t >= 24u) act(S_SLIDE); break;
+    case S_SLIDE: s_x += 3 + (int)(s_t / 6u); if (s_x > LCD_W) act(S_AWAY); break;
+    default:      if (s_t >= 80u) { s_x = -18 * SCALE; act(S_WALK); } break;
+    }
+    return 1;
 }
 
 void saver_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
-    GfxRenderingTile tile = { fb, { 0, 0, LCD_W, LCD_H } };
+    static int px, py, pw, ph;           /* where the penguin was drawn */
+    static struct { s16 x, y; u8 size; } was[FLAKES];
+    GfxColor snow = blend565(ink, bg, 1, 2);
     if (full) {
         GfxFbClear(fb, bg);
-        for (int i = 0; i < COLS * ROWS; i++) s_drawn[i] = 0;
-        s_shape.has_prev = 0;
-        s_bounce.prev_count = 0;
+        GfxFillRect(fb, 0, ICE_Y, LCD_W, 2, snow);
+    } else {
+        GfxFillRect(fb, px, py, pw, ph, bg);
+        for (int i = 0; i < FLAKES; i++)
+            GfxFillRect(fb, was[i].x, was[i].y, was[i].size, was[i].size, bg);
     }
-    s_life.color = s_shape.Color = s_bounce.Color = ink;
-    s_life.bg_color = s_shape.BgColor = s_bounce.BgColor = bg;
-    if (s_kind == SAVER_SHAPE)       WireframeDemoDraw(&tile, &s_shape);
-    else if (s_kind == SAVER_BOUNCE) AnimDemoDraw(&tile, &s_bounce);
-    else                             LifeDemoDraw(&tile, &s_life);
+
+    static u32 moved;                    /* the snow falls once per frame, not per draw */
+    int fall = moved != s_ms;
+    moved = s_ms;
+    for (int i = 0; i < FLAKES; i++) {
+        if (fall) {
+            s_snow[i].y = (s16)(s_snow[i].y + s_snow[i].speed);
+            if (s_snow[i].y + s_snow[i].size > ICE_Y) {
+                s_snow[i].y = 0; s_snow[i].x = (s16)rnd(LCD_W - 3);
+            }
+        }
+        was[i].x = s_snow[i].x; was[i].y = s_snow[i].y; was[i].size = s_snow[i].size;
+        GfxFillRect(fb, was[i].x, was[i].y, was[i].size, was[i].size, snow);
+    }
+
+    int pose = POSE_SIT, up = 0;
+    if (s_act == S_WALK)  { pose = s_t / 7u & 1u ? POSE_RUN2 : POSE_RUN1; up = s_t / 7u & 1u ? 2 : 0; }
+    if (s_act == S_HOP)   { up = GfxSinQ12((int)(s_t % 12u) * 15) * 16 >> 12; pose = up > 4 ? POSE_RUN2 : POSE_SIT; }
+    if (s_act == S_SLIDE) pose = POSE_SLIDE;
+    pw = animal_width(ANIMAL_PENGUIN, pose) * SCALE;
+    ph = animal_height(ANIMAL_PENGUIN, pose) * SCALE;
+    px = s_x; py = ICE_Y - ph - up;
+    if (s_act == S_AWAY) { pw = 0; return; }
+    animal_draw(fb, ANIMAL_PENGUIN, pose, px, py, SCALE, ink, bg);
 }

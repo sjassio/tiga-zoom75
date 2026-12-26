@@ -5,7 +5,7 @@ const ExtraPage *const EXTRA_PAGES[] = {
     &page_goal,       /* page_goal.c   daily goal and streak */
     &page_pet,        /* page_pet.c    typing pet */
     &page_combo,      /* page_combo.c  combo counter */
-    &page_game,       /* page_game.c   jumping game */
+    &page_game,       /* page_game.c   dino jump */
 };
 const int EXTRA_COUNT = (int)(sizeof EXTRA_PAGES / sizeof EXTRA_PAGES[0]);
 

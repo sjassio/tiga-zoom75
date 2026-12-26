@@ -281,6 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         v["g_focus_min"] = "\(focusMin):u8"
         v["g_type_echo"] = "\(typeEcho):u8"
         v["g_wpm_avg_hours"] = "\(wpmAvgHours):u8"
+        if let x = defaults.object(forKey: "saver") as? Int { v["g_saver"] = "\(x):u8" }   // once read back
         return v
     }
 
@@ -359,6 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let x = v["g_sleep_idx"] { defaults.set(x, forKey: "sleepIdx") }
         if let x = v["g_type_echo"] { defaults.set(x, forKey: "typeEcho") }
         if let x = v["g_wpm_avg_hours"], x == 1 || x == 24 { defaults.set(x, forKey: "wpmAvgHours") }
+        if let x = v["g_saver"] { defaults.set(x, forKey: "saver") }
         if let x = v["g_focus_min"], Self.focusLengths.contains(x) { defaults.set(x, forKey: "focusMin") }
         if let x = v["g_type_hold_ms"], let i = Self.durations.firstIndex(where: { $0.1 == x }) {
             defaults.set(i, forKey: "typeDuration")

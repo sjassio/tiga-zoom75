@@ -22,10 +22,10 @@ from tiga_paths import backup, loaded_elf  # noqa: E402
 
 VARS = {"g_kbd_layout": "B", "g_clock_fg": "H", "g_clock_bg": "H", "g_clock_12h": "B",
         "g_type_hold_ms": "H", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B",
-        "g_wpm_avg_hours": "B"}
-OPTIONAL = {"g_wpm_avg_hours"}   # not in older builds
+        "g_wpm_avg_hours": "B", "g_saver": "B"}
+OPTIONAL = {"g_wpm_avg_hours", "g_saver"}   # not in older builds
 LIMIT = {"g_kbd_layout": 4, "g_clock_12h": 1, "g_sleep_idx": 4, "g_type_hold_ms": 5000,
-         "g_focus_min": 90, "g_type_echo": 2, "g_wpm_avg_hours": 24}
+         "g_focus_min": 90, "g_type_echo": 2, "g_wpm_avg_hours": 24, "g_saver": 4}
 
 
 async def main(board):
@@ -34,7 +34,7 @@ async def main(board):
         print("vars none")
         return
     syms = symbols(board)
-    # sizeof(stats_t) of the running build: 72 bytes, 172 with the average WPM
+    # sizeof(stats_t) of the running build: 72 bytes, 172 with the average WPM, 184 with the extra pages
     stats_size = syms["g_stats"][1] if "g_stats" in syms else 0
     if "g_vars_magic" not in syms or any(v not in syms for v in VARS if v not in OPTIONAL):
         print("vars none")

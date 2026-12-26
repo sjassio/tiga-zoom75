@@ -2,6 +2,7 @@
 #include "gfx_screen.h"     /* GfxForceFullRedraw */
 #include "timer.h"          /* fr_millis */
 #include "stats.h"
+#include "screens/extras.h"   /* g_saver */
 #include "board.h"
 
 /* ---- the load service, as the stock firmware registers it ----------------
@@ -70,6 +71,7 @@ static const rule_t RULES[] = {
     { &g_focus_min,     1, K_VALUE, 90 },
     { &g_type_echo,     1, K_VALUE, 2 },
     { &g_wpm_avg_hours, 1, K_VALUE, 24 },
+    { &g_saver,         1, K_VALUE, SAVER_COUNT - 1 },
     { &g_type_hold_ms,  2, K_VALUE, 5000 },
     { &g_type_fade_ms,  2, K_VALUE, 5000 },
     { &g_clock_fg,      2, K_VALUE, 0xFFFF },

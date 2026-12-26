@@ -46,9 +46,19 @@ typedef struct {
                           * newest slot below; 0 = empty */
     u16 wkeys[24];       /* typing keys per hour, a ring indexed by wslot % 24 */
     u16 wtime[24];       /* typing time of those keys, in units of 100 ms */
+    /* added for the extra pages; 0 = no data */
+    u32 goal_day;        /* day (since 1970) the daily goal was last reached */
+    u16 goal;            /* keys per day to aim for; 0 = STATS_GOAL_DEFAULT */
+    u16 streak;          /* days in a row up to goal_day */
+    u16 combo_best;
+    u16 game_best;
 } stats_t;
 
 extern volatile stats_t g_stats;
+
+#define STATS_GOAL_DEFAULT 5000u
+#define STATS_GOAL_STEP    1000u
+#define STATS_GOAL_MAX     30000u
 
 #define STATS_REC_HOUR 1u
 #define STATS_REC_DAY  2u
@@ -61,5 +71,10 @@ u32  stats_last60(void);       /* keys in the last 60 minutes */
 void stats_type_key(u32 t_ms); /* one typing key (see above), for the average WPM */
 u32  stats_wpm_avg(int hours); /* average WPM over the last 1 or 24 hours of
                                 * typing time, or STATS_WPM_NONE */
+
+u32  stats_goal(void);         /* the daily goal, in keys */
+void stats_goal_step(int dir); /* one step up or down */
+u32  stats_streak(void);       /* days in a row the goal was reached; Saturday
+                                * and Sunday never break it */
 
 #endif

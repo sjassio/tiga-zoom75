@@ -66,6 +66,11 @@ static int roll(void)
         g_stats.best_hour = 0;
         g_stats.yesterday = 0;
         g_stats.wslot = 0;
+        g_stats.goal_day = 0;
+        g_stats.goal = 0;
+        g_stats.streak = 0;
+        g_stats.combo_best = 0;
+        g_stats.game_best = 0;
     }
     if (g_stats.year != rt.year || g_stats.month != rt.month || g_stats.day != rt.day) {
         u32 carried = 0;
@@ -95,6 +100,54 @@ void stats_tick(void)
     (void)roll();
 }
 
+/* ---- daily goal ------------------------------------------------------------ */
+
+u32 stats_goal(void)
+{
+    u32 g = g_stats.goal;
+    return g >= STATS_GOAL_STEP && g <= STATS_GOAL_MAX ? g : STATS_GOAL_DEFAULT;
+}
+
+static u32 today_number(void)
+{
+    return (u32)days_from_civil(g_stats.year, g_stats.month, g_stats.day);
+}
+
+/* Is the streak that ended on goal_day still alive on day d? Only if every day
+ * in between was a Saturday or Sunday. (Day 0, 1970-01-01, was a Thursday.) */
+static int streak_alive(u32 d)
+{
+    u32 g = g_stats.goal_day;
+    if (g == 0u || g > d || d - g > 3u) return 0;
+    for (u32 i = g + 1u; i < d; i++) {
+        u32 wd = (i + 3u) % 7u;                  /* 0 = Monday */
+        if (wd < 5u) return 0;
+    }
+    return 1;
+}
+
+u32 stats_streak(void)
+{
+    return roll() >= 0 && streak_alive(today_number()) ? g_stats.streak : 0u;
+}
+
+static void goal_check(void)
+{
+    if (g_stats.today < stats_goal()) return;
+    u32 d = today_number();
+    if (g_stats.goal_day == d) return;           /* counted already */
+    g_stats.streak = (u16)(streak_alive(d) && g_stats.streak < 0xFFFFu ? g_stats.streak + 1u : 1u);
+    g_stats.goal_day = d;
+}
+
+void stats_goal_step(int dir)
+{
+    u32 g = stats_goal();
+    if (dir > 0 && g + STATS_GOAL_STEP <= STATS_GOAL_MAX) g += STATS_GOAL_STEP;
+    if (dir < 0 && g > STATS_GOAL_STEP) g -= STATS_GOAL_STEP;
+    g_stats.goal = (u16)g;
+}
+
 void stats_key(void)
 {
     int h = roll();
@@ -108,6 +161,8 @@ void stats_key(void)
     if (g_stats.hours[h] < 0xFFFFu) g_stats.hours[h]++;
     g_stats.today++;
     s_today_seen = g_stats.today;
+
+    goal_check();
 
     min_advance();
     if (s_min[s_min_now % 60u] < 0xFFFFu) s_min[s_min_now % 60u]++;

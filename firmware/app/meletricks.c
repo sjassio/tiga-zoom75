@@ -21,6 +21,7 @@
 #include "screens/screen_type.h"
 #include "screens/screen_neon.h"
 #include "screens/screen_main.h"
+#include "screens/extras.h"
 
 static GfxFb s_fb;
 
@@ -208,6 +209,41 @@ static void count_key(u8 code, u32 t_ms)
     if (!is_typing_key(code)) return;
     wpm_record(t_ms);
     stats_type_key(t_ms);
+    extras_typed(t_ms);
+}
+
+u32 input_idle_ms(void) { return fr_millis() - s_last_activity_ms; }
+
+/* Put what is printed on a key into g_type_char. 0 = nothing to show. */
+static int label_key(u8 code)
+{
+    const char *lab = text_log_label(code);
+    if (lab) {
+        int i = 0;
+        while (lab[i] && i < (int)sizeof(g_type_char) - 1) {
+            g_type_char[i] = lab[i]; i++;
+        }
+        g_type_char[i] = 0;
+        return 1;
+    }
+    /* A symbol key shows both of its legends ("," and "<" as ", <"): the
+     * screen cannot tell whether Shift is held, so it shows what is printed
+     * on the key. */
+    char c  = text_log_char(code);
+    char c2 = text_log_char_alt(code);
+    int alnum = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+    if (c >= 'a' && c <= 'z') c -= 32;   /* caps */
+    if (!c) { c = c2; c2 = 0; }
+    if (alnum || c == ' ') c2 = 0;
+    if (!c) return 0;
+    g_type_char[0] = c;
+    g_type_char[1] = 0;
+    if (c2 && c2 != c) {
+        g_type_char[1] = ' ';
+        g_type_char[2] = c2;
+        g_type_char[3] = 0;
+    }
+    return 1;
 }
 
 /* Arrow keys in the colour picker. */
@@ -337,38 +373,14 @@ static void handle_input(void)
                 neon_settings_enter();
                 continue;
             }
+            if (top == &s_neon_scr && neon_on_extra_page()) {
+                neon_extra_key(ev.code);
+                continue;
+            }
             if (top == &s_neon_scr && g_type_echo == 0u) continue;   /* echo off */
             if (top == &s_neon_scr && g_type_echo == 1u && !neon_on_clock_page()) continue;
             if (top == &s_type_scr || top == &s_neon_scr) {
-                const char *lab = text_log_label(ev.code);
-                if (lab) {
-                    int i = 0;
-                    while (lab[i] && i < (int)sizeof(g_type_char) - 1) {
-                        g_type_char[i] = lab[i]; i++;
-                    }
-                    g_type_char[i] = 0;
-                    g_type_flash   = TYPE_FLASH_TICKS;
-                } else {
-                    /* A symbol key shows both of its legends ("," and "<"
-                     * as ", <"): the screen cannot tell whether Shift is
-                     * held, so it shows what is printed on the key. */
-                    char c  = text_log_char(ev.code);
-                    char c2 = text_log_char_alt(ev.code);
-                    int alnum = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
-                    if (c >= 'a' && c <= 'z') c -= 32;   /* caps */
-                    if (!c) { c = c2; c2 = 0; }
-                    if (alnum || c == ' ') c2 = 0;
-                    if (c) {
-                        g_type_char[0] = c;
-                        g_type_char[1] = 0;
-                        if (c2 && c2 != c) {
-                            g_type_char[1] = ' ';
-                            g_type_char[2] = c2;
-                            g_type_char[3] = 0;
-                        }
-                        g_type_flash   = TYPE_FLASH_TICKS;   /* flash + fade */
-                    }
-                }
+                if (label_key(ev.code)) g_type_flash = TYPE_FLASH_TICKS;   /* flash + fade */
             }
             continue;
         }
@@ -387,7 +399,7 @@ static void handle_input(void)
         }
 
 
-        /* The clock screen's pages: clock, focus, settings, stats.
+        /* The clock screen's pages: clock, focus, settings, stats, extras.
          * Fn+PgUp goes to the next page and Fn+PgDn to the previous one. On the
          * settings page Fn+Enter steps into the list; from then on Fn+PgUp
          * moves the selection down and Fn+PgDn up, Fn+Enter changes the
@@ -415,6 +427,10 @@ static void handle_input(void)
             }
             if (neon_on_focus_page()) {
                 if (lcd_code == KBD_LCD_ENTER) neon_focus_press();
+                continue;
+            }
+            if (neon_on_extra_page()) {
+                if (lcd_code == KBD_LCD_ENTER) neon_extra_enter();
                 continue;
             }
         }

@@ -18,6 +18,9 @@ with animations and pictures. This replaces it with a screen that is actually
   counts key presses only, never which keys: no keylogger.
 - 🔠 **CAPS, FN and connection indicators** (Bluetooth 1-3, 2.4 GHz, cable), and a big
   clean **clock** synced to your Mac.
+- 🐕 **Something fun, one page each**: a dog, cat, penguin or Maltese that runs while you
+  type, a combo counter, a dinosaur jumping game, a daily goal with a streak, and
+  a penguin screensaver.
 - ⚙️ **Set everything on the keyboard itself**: colours, layout, time format,
   type screen on/off, sleep. A Mac menu bar app is included but optional.
 - 🔒 **Nothing is flashed.** Switch the keyboard off and on and the original
@@ -52,6 +55,12 @@ the Mac app and the installer.
 | **Settings** on the keyboard itself | **Typing stats**: today, per hour, records |
 | ![New record](docs/screens/record.png) | ![Colour picker](docs/screens/colour-grid.png) |
 | **NEW RECORD** when you beat your best | **Your own colours**, picked with the arrow keys |
+| ![Daily goal](docs/screens/goal.png) | ![Typing pet](docs/screens/pet.png) |
+| **Daily goal** and the days in a row you reached it | **Typing pet**: runs as fast as you type |
+| ![Combo](docs/screens/combo.png) | ![Dino jump](docs/screens/game.png) |
+| **Combo**: how long can you keep typing? | **Dino jump**, a game with one button |
+| ![Screensaver](docs/screens/saver-walk.png) | ![Screensaver](docs/screens/saver-slide.png) |
+| **Screensaver**: a penguin walks in... | ...and slides off again |
 
 These are rendered on a Mac from the firmware's own drawing code, with sample
 numbers; on the keyboard they look the same.
@@ -103,6 +112,25 @@ numbers; on the keyboard they look the same.
   and your best day. Beat a record and the clock page celebrates it with
   **NEW RECORD** (straight away, or as soon as you are back on the clock
   page). Only the number of key presses is counted, never which keys.
+- **Daily goal**: a ring that fills up to your goal, and how many days in a row you
+  reached it. The goal is your own average over the last 7 days you typed (days
+  under 500 keys are left out; 5.000 until there is one), or a number you choose in
+  the settings.
+  A Saturday or Sunday without typing does not break the streak.
+- **Typing pet**: a dog, cat, penguin or Maltese (choose in the settings) that
+  runs while you type, faster when you type faster,
+  sits down when you stop, falls asleep after 20 seconds and jumps when you
+  beat a record. The time stays on top.
+- **Combo**: every typing key adds one, a pause of 3 seconds ends it. The count
+  fills the screen, with light rays that get brighter as it grows, and a big moment
+  at 25, 50, 100 and every 100 after that.
+- **Dino jump**: an endless run through the desert that gets faster and faster.
+  Jump over the cacti. From 250 points on there are flying reptiles too: jump over
+  the low ones and run under the high ones. Day and night change places every 500 points. Fn+Enter starts it and jumps; no other key is
+  used, so playing does not type on your computer.
+- **Screensaver**: after a minute without typing the clock makes way for a
+  penguin, until the next key or until the
+  screen goes to sleep. It does not start while a focus timer is on.
 - **Settings page** on the keyboard itself: colours, time format, layout, fade
   effect and screen sleep.
 - **Screen on/off** with Fn+Del, like the original firmware.
@@ -159,10 +187,11 @@ When it says `Done: the Tiga screen is running` you are set.
 
 Press **Fn+PgUp** for the next page and **Fn+PgDn** for the previous one:
 
-**Clock** → **Focus** → **Settings** → **Stats** → back to **Clock**
+**Clock** → **Focus** → **Settings** → **Stats** → **Daily goal** → **Pet** →
+**Combo** → **Dino jump** → back to **Clock**
 
-Typing shows the big key echo on the clock page, or on every page if you set
-**Type Screen** to **All pages**. Keys a page uses itself (such as Esc and the
+Typing shows the big key echo on the clock page, or also on the focus, settings
+and stats pages if you set **Type Screen** to **All pages**. Keys a page uses itself (such as Esc and the
 arrows on the focus page) are never echoed.
 
 ### Keys at a glance
@@ -173,6 +202,7 @@ arrows on the focus page) are never echoed.
 | **←** / **→** on the focus page | Choose the timer length (while it is not running) |
 | **Fn+Enter** on the focus page | Start, pause, resume; dismiss "Time for a break" |
 | **Esc** on the focus page | Stop and reset the timer |
+| **Fn+Enter** on the Dino jump page | Start, jump |
 | **Fn+Enter** | On the settings page: open the list. In the list: change the selected setting |
 | **Fn+PgUp** / **Fn+PgDn** in the list | Move the selection down / up |
 | **↓** or **→** on the settings page | Open the list |
@@ -195,7 +225,7 @@ screen back on properly.
 
 ### Settings on the keyboard
 
-Go to the **Settings** page (Fn+PgDn twice from the clock) and press
+Go to the **Settings** page (Fn+PgUp twice from the clock) and press
 **Fn+Enter** (or press ↓). Move with ↑ / ↓ (or Fn+PgUp / Fn+PgDn) and change
 the selected row with ← / → (or Fn+Enter for the next choice):
 
@@ -209,6 +239,9 @@ the selected row with ← / → (or Fn+Enter for the next choice):
 | **Fade Effect** | Short, Normal, Long (how long a key stays on screen), Off (it disappears without fading) |
 | **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
 | **Avg WPM** | 1 hour, 24 hours (the window of the average WPM on the stats page) |
+| **Daily Goal** | Average (of your past days), or 1.000 to 30.000 keys |
+| **Pet** | Dog, Cat, Penguin, Maltese |
+| **Screensaver** | Penguin, Off |
 
 Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
 also closes by itself after 20 seconds without a key. Changes apply at once.
@@ -425,7 +458,15 @@ arm-none-eabi-objcopy --strip-debug build/zoomtkldyna2/meletricks.elf ../prebuil
 The custom screen is `firmware/app/screens/screen_neon.c`. The big typing
 glyphs are pre-rendered on the Mac (the display is far too slow to scale fonts)
 by `tools/gen_type_rle.py`, which writes `firmware/app/screens/type_rle.c`.
+`tools/gen_word_rle.py` scales those down for the words on the combo screen, and
 `tools/gen_clock_bold.py` makes the bold clock digits.
+
+The daily goal, pet, combo and game each have their own file,
+`firmware/app/screens/page_*.c`, and one line in `extras.c`. To remove one, delete
+that line and the file (and its name in `extras.h`). To add one, do the reverse.
+The screensaver is `saver.c`. The animals are drawn by `tools/gen_animals.py`, which
+writes `animal_art.c`; give it a second file name to get a picture of all of them.
+
 See [firmware/README.md](firmware/README.md) for how meletricks works.
 
 The question before a load is `firmware/app/load_guard.c`, and the loader's side of

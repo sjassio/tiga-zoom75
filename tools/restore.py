@@ -23,7 +23,7 @@ from tiga_paths import backup  # noqa: E402
 # name -> struct format; only plain settings (same list as set_var.py)
 VARS = {"g_kbd_layout": "B", "g_type_hold_ms": "H", "g_clock_fg": "H", "g_clock_bg": "H",
         "g_clock_12h": "B", "g_sleep_idx": "B", "g_focus_min": "B", "g_type_echo": "B",
-        "g_wpm_avg_hours": "B"}
+        "g_wpm_avg_hours": "B", "g_saver": "B", "g_pet": "B"}
 HOLD_TO_FADE = {150: 250, 350: 450, 600: 700, 400: 0}     # Fade Effect presets
 
 

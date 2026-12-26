@@ -20,5 +20,6 @@ typedef struct {
 
 extern const TypeRleSet type_rle_big;
 extern const TypeRleSet type_rle_small;
+extern const TypeRleSet type_rle_word;    /* tools/gen_word_rle.py */
 
 #endif

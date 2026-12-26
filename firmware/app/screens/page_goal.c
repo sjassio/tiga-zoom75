@@ -46,10 +46,6 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 
     GfxFbClear(fb, bg);
     GfxDrawText(fb, sf, PAGE_SIDE, 6, "DAILY GOAL", ink);
-    if (g_stats.goal == 0u) {
-        static const char AVG[] = "your average";
-        GfxDrawText(fb, sf, LCD_W - PAGE_SIDE - GfxTextWidth(sf, AVG), 6, AVG, dim);
-    }
 
     ring(fb, pct, ink, blend565(ink, bg, 1, 5), bg);
     n = u2s(t, pct); t[n++] = '%'; t[n] = 0;

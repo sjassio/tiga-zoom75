@@ -47,7 +47,7 @@ void build_main(void)
 {
     s_main_carousel = NewGfxCarousel(
         .w = LCD_W, .h = BODY_H,
-        .Font      = &font_lora_24,
+        .Font      = &font_montserrat_24,
         .Color     = GFX_WHITE,
         .BgColor  = bg_color_value(),
         .items     = CAROUSEL_ITEMS,
@@ -56,7 +56,6 @@ void build_main(void)
         .anim_speed = 18,
     );
     settings_register_bg(s_main_carousel, GFX_APPLIER_FN(GfxCarousel, BgColor));
-    settings_register_carousel_font(s_main_carousel, GFX_APPLIER_FN(GfxCarousel, Font));
     s_main_slots[0] = (GfxWidgetSlot){ s_main_carousel, CAROUSEL_SLOT };
     s_main_slots[1] = (GfxWidgetSlot){ s_statusbar,     STATUSBAR_SLOT };
     s_main_slots[2] = (GfxWidgetSlot){ s_navbar,        NAVBAR_SLOT };

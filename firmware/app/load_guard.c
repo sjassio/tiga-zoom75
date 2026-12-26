@@ -2,6 +2,7 @@
 #include "gfx_screen.h"     /* GfxForceFullRedraw */
 #include "timer.h"          /* fr_millis */
 #include "stats.h"
+#include "stats_save.h"
 #include "screens/extras.h"   /* g_saver, g_pet */
 #include "board.h"
 
@@ -80,6 +81,7 @@ static const rule_t RULES[] = {
     { &g_rtc_set_req,   4, K_CLOCK, 0 },
     { &g_stats, sizeof(stats_t), K_STATS, 0 },
     { &g_vars_magic,    4, K_READ, 0 },
+    { &g_save_info, sizeof(save_info_t), K_READ, 0 },
 #ifdef FW_TICK_HOOK
     { (const volatile void *)FW_TICK_HOOK, 16, K_READ, 0 },   /* "is it running?" */
 #endif

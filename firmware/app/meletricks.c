@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "wpm.h"
 #include "stats.h"
+#include "stats_save.h"
 #include "load_guard.h"
 #include "firmware.h"
 #include "widget_life.h"
@@ -618,6 +619,7 @@ FR_SETUP void app_setup(void)
     GfxNavTo(&s_main);
     GfxNavTo(&s_neon_scr);
     guard_install();
+    stats_save_load();
 }
 
 FR_TASK(app_loop, 0x80000)
@@ -648,6 +650,7 @@ FR_TASK(app_loop, 0x80000)
         }
     }
     handle_input();
+    stats_save_tick(s_last_activity_ms);
     sleep_tick();
     if (!s_asleep) {
         wpm_history_tick();

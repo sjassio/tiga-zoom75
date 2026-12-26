@@ -23,10 +23,10 @@ with animations and pictures. This replaces it with a screen that is actually
   a penguin screensaver.
 - ⚙️ **Set everything on the keyboard itself**: colours, layout, time format,
   type screen on/off, sleep. A Mac menu bar app is included but optional.
-- 🔒 **Nothing is flashed.** Switch the keyboard off and on and the original
-  firmware is back.
+- 🔒 **The original firmware is not touched.** Switch the keyboard off and on and
+  it is back. Only your typing stats are saved in the display's own memory.
 
-> **Nothing is flashed.** The screen is loaded into the display's RAM over
+> **The original firmware is not touched.** The screen is loaded into the display's RAM over
 > Bluetooth. Switch the keyboard off and on and the original screen is back,
 > exactly as it was. You load it again whenever you want it.
 
@@ -267,15 +267,33 @@ If a grid colour is right as it is, press Fn+Enter twice. Nothing changes until
 you save. Text and background that are too alike to read cannot be saved. The
 picker closes without saving after a minute without a key.
 
-Settings and typing stats live in the display's RAM, so they are lost when
+The typing stats are saved [on the keyboard itself](#stats-saved-on-the-keyboard).
+Settings live in the display's RAM, so they are lost when
 the keyboard is switched off or a new screen is loaded. To keep them, every
 read from the keyboard (the Mac app does one every half hour, and **Load Tiga
 Screen** and the installer do one just before loading) is saved in
 `~/Library/Application Support/Tiga/backup.txt`, and put back right after
-every load. A load or an app update therefore keeps your settings and stats;
-switching the keyboard off loses at most what was typed since the last save.
+every load. The backup has the stats too, and of the two copies the newest one
+wins.
 Each keyboard has its own backup (the Dyna's is `backup-zoomtkldyna.txt`), so
 one never gets the other's settings or stats.
+
+### Stats saved on the keyboard
+
+Every 15 minutes, if you typed anything, the screen saves your typing stats in
+the display's own flash memory, 3 seconds or more after your last key. After
+switching the keyboard off and loading the screen again they are back, also
+without the Mac app. Switching off loses at most what was typed since the last
+save. The last 60 minutes and the 1-hour average WPM are not saved.
+
+- It uses 8 KB in an empty part of the flash, far above the original firmware and
+  its pictures, and writes nowhere else. If anything else is stored there, the
+  screen leaves it alone and does not save.
+- The saves take turns over 32 places, so each part is erased about once per 8
+  hours of typing.
+- What is saved are the counters of the stats page, never which keys you pressed.
+- `bash install.sh --check` shows whether there is room on your keyboard. It only
+  reads.
 
 ### Average WPM
 
@@ -474,6 +492,10 @@ it `firmware/tools/TweakLoader/access.py`. A new setting that the Mac tools read
 write must be added to `RULES` in `load_guard.c`. Test it on the real builds, without
 a keyboard, with `python3 tools/emu/guardtest.py build/zoom*/meletricks.elf` in
 `firmware/` (needs `unicorn` and `pyelftools`).
+
+Saving the stats is `firmware/app/stats_save.c`, the only code that writes to flash.
+Test it the same way, on a made-up flash chip with power cuts, with `python3
+tools/emu/savetest.py build/zoom*/meletricks.elf`. Do that after every change to it.
 
 **Mac app.** Needs the Xcode Command Line Tools (`xcode-select --install`).
 

@@ -16,7 +16,7 @@ from bleak import BleakClient
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from display import find_display, take_board_arg  # noqa: E402
-from live import is_stats, redraw, require_running, stats_writes, symbols, write  # noqa: E402
+from live import flash_is_newer, is_stats, redraw, require_running, stats_writes, symbols, write  # noqa: E402
 
 
 async def main(blob, board):
@@ -29,6 +29,9 @@ async def main(blob, board):
     async with BleakClient(device.address) as client:
         await asyncio.sleep(0.3)
         await require_running(client, syms)
+        if await flash_is_newer(client, blob, syms):
+            print("set stats: the keyboard has its own, newer ones: kept those")
+            return
         for addr, data in stats_writes(blob, syms):
             await write(client, addr, data)
         await redraw(client, syms)

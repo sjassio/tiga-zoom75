@@ -184,7 +184,7 @@ def run_tour(t: Tour) -> None:
 
     log.info("Settings sub-screens:")
     # Settings menu rows (see SETTINGS_ITEMS in app/screens/screen_settings.c):
-    #   0 About, 1 Debug, 2 Fonts, 3+ toggles/choices.
+    #   0 About, 1 Debug, 2+ toggles/choices.
     t.push(ENTER);                   t.capture("scr_settings_about")      # row 0
     t.push(BACK)                                                          # back to settings, cursor=row 0
     t.push(NEXT, ENTER);             t.capture("scr_settings_debug")      # row 1
@@ -193,12 +193,11 @@ def run_tour(t: Tour) -> None:
     t.push(NEXT, NEXT, NEXT, NEXT, NEXT, ENTER); t.capture("scr_debug_text")
     t.push(BACK)                                                          # back to debug, cursor=row 5
     t.push(BACK)                                                          # back to settings, cursor=row 1 (Debug)
-    t.push(NEXT, ENTER);             t.capture("scr_settings_fonts")      # row 2
 
     # Deferred Life — back out to the main carousel and walk PREV from
     # position 8 (Settings) to position 4 (Life), then seed + evolve.
     log.info("Game of Life (deferred to avoid polluting WPM history):")
-    t.push(BACK, BACK)                                                    # fonts → settings menu → main
+    t.push(BACK)                                                          # settings menu → main
     t.push(PREV, PREV, PREV, PREV)                                        # 8→7→6→5→4
     t.push(ENTER)
     t.push_hid(*[0x04 + (i % 26) for i in range(30)])

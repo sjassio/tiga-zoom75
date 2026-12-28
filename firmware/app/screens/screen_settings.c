@@ -1,5 +1,4 @@
 #include "screen_settings.h"
-#include "screen_fonts.h"
 #include "screen_text.h"
 
 GfxScreen  s_settings_scr;
@@ -17,8 +16,6 @@ static const GfxMenuItem SETTINGS_ITEMS[] = {
       .link   = { &s_about_scr } },
     { "Debug",            GFX_MENU_LINK,
       .link   = { &s_debug_scr } },
-    { "Fonts",            GFX_MENU_LINK,
-      .link   = { &s_fonts_scr } },
     { "Invert input",     GFX_MENU_TOGGLE,
       .toggle = { input_inverted_get, input_inverted_set } },
     { "Clock seconds",    GFX_MENU_TOGGLE,

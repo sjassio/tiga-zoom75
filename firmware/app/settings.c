@@ -326,53 +326,6 @@ void settings_register_clock(GfxWidget *w)
     if (s_clocks_n < MAX_CLOCKS) s_clocks[s_clocks_n++] = w;
 }
 
-/* -- Font registries -------------------------------------------- */
-
-#define MAX_HEADER_FONTS   4
-#define MAX_LIST_FONTS     24
-#define MAX_CAROUSEL_FONTS 2
-
-typedef struct { GfxWidget *w; FontApplyFn fn; } FontEntry;
-
-static FontEntry s_header_fonts[MAX_HEADER_FONTS];
-static int       s_header_fonts_n;
-static FontEntry s_list_fonts[MAX_LIST_FONTS];
-static int       s_list_fonts_n;
-static FontEntry s_carousel_fonts[MAX_CAROUSEL_FONTS];
-static int       s_carousel_fonts_n;
-
-void settings_register_header_font(GfxWidget *w, FontApplyFn fn)
-{
-    if (s_header_fonts_n < MAX_HEADER_FONTS)
-        s_header_fonts[s_header_fonts_n++] = (FontEntry){ w, fn };
-}
-void settings_register_list_font(GfxWidget *w, FontApplyFn fn)
-{
-    if (s_list_fonts_n < MAX_LIST_FONTS)
-        s_list_fonts[s_list_fonts_n++] = (FontEntry){ w, fn };
-}
-void settings_register_carousel_font(GfxWidget *w, FontApplyFn fn)
-{
-    if (s_carousel_fonts_n < MAX_CAROUSEL_FONTS)
-        s_carousel_fonts[s_carousel_fonts_n++] = (FontEntry){ w, fn };
-}
-
-void settings_apply_header_font(const GfxFont *f)
-{
-    for (int i = 0; i < s_header_fonts_n; i++)
-        s_header_fonts[i].fn(s_header_fonts[i].w, f);
-}
-void settings_apply_list_font(const GfxFont *f)
-{
-    for (int i = 0; i < s_list_fonts_n; i++)
-        s_list_fonts[i].fn(s_list_fonts[i].w, f);
-}
-void settings_apply_carousel_font(const GfxFont *f)
-{
-    for (int i = 0; i < s_carousel_fonts_n; i++)
-        s_carousel_fonts[i].fn(s_carousel_fonts[i].w, f);
-}
-
 /* -- Sleep timeout chooser --------------------------------------- */
 
 const char *const SLEEP_TIMEOUT_LABELS[] = {

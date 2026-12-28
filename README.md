@@ -322,6 +322,8 @@ Screen** and the installer do one just before loading) is saved in
 `~/Library/Application Support/Tiga/backup.txt`, and put back right after
 every load. The backup has the stats too, and of the two copies the newest one
 wins.
+After a load the screen also goes back to the page you were on, unless the keyboard
+was switched off before it: then it starts on the clock.
 Each keyboard has its own backup (the Dyna's is `backup-zoomtkldyna.txt`), so
 one never gets the other's settings or stats.
 

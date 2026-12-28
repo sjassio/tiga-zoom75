@@ -25,6 +25,7 @@ extern const int EXTRA_COUNT;
 
 /* Pages switched off in the settings, one bit each: focus, stats, then the
  * extra pages in their order. 0 = all pages on. Host-pokeable. */
+extern volatile u8 g_page;                  /* the page that is up (screen_neon.c) */
 extern volatile u8 g_pages_off;
 #define PAGE_BIT_EXTRA 2                    /* bit of the first extra page */
 

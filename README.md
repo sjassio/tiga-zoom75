@@ -125,6 +125,8 @@ numbers; on the keyboard they look the same.
   it in the settings.
   A day only breaks the streak when you press 200 keys or more and still miss the
   goal. Days with fewer keys, and every Saturday and Sunday, never break it.
+  Only a number you choose has a streak: with your average as the goal, about half
+  of all days fall below it, so the page shows none and the count stands still.
   Reach the goal and a flame takes the screen (on the clock, stats or daily goal
   page) and stays there until you press Esc. The percentage goes on past 100, and
   the ring starts a second round in orange.

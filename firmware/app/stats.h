@@ -80,9 +80,12 @@ u32  stats_wpm_avg(int hours); /* average WPM over the last 1 or 24 hours of
                                 * typing time, or STATS_WPM_NONE */
 
 u32  stats_goal(void);         /* the daily goal, in keys */
+int  stats_goal_fixed(void);   /* 1 = a number you chose, 0 = your average */
 void stats_goal_step(int dir); /* one step up or down, round through "average" */
 u32  stats_streak(void);       /* days the goal was reached. A day breaks it with
                                 * STATS_STREAK_MIN keys or more but not the goal;
-                                * a Saturday or Sunday never does */
+                                * a Saturday or Sunday never does. With your
+                                * average as the goal it stands still, and is not
+                                * shown: about half of all days are below average */
 
 #endif

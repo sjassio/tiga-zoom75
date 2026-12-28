@@ -64,7 +64,7 @@ static int is_weekend(u32 day) { return (day + 3u) % 7u >= 5u; }   /* day 0 was 
 static void streak_end_day(void)
 {
     u32 d = stats_day();
-    if (g_stats.today >= STATS_STREAK_MIN && g_stats.today < stats_goal()
+    if (stats_goal_fixed() && g_stats.today >= STATS_STREAK_MIN && g_stats.today < stats_goal()
         && g_stats.goal_day != d && !is_weekend(d))
         g_stats.streak = 0;
 }
@@ -141,12 +141,16 @@ void stats_tick(void)
 
 /* ---- daily goal ------------------------------------------------------------ */
 
+int stats_goal_fixed(void)
+{
+    return g_stats.goal >= STATS_GOAL_STEP && g_stats.goal <= STATS_GOAL_MAX;
+}
+
 /* The number chosen in the settings, or the average of the last days with
  * typing, today left out, rounded to 100: it stays the same all day. */
 u32 stats_goal(void)
 {
-    u32 g = g_stats.goal;
-    if (g >= STATS_GOAL_STEP && g <= STATS_GOAL_MAX) return g;
+    if (stats_goal_fixed()) return g_stats.goal;
     u32 sum = 0, n = 0;
     for (u32 i = 0; i < STATS_DAYS; i++)
         if (g_stats.days[i]) { sum += g_stats.days[i]; n++; }
@@ -163,7 +167,8 @@ static void goal_check(void)
     if (g_stats.today < stats_goal()) return;
     u32 d = stats_day();
     if (g_stats.goal_day == d) return;           /* counted already */
-    g_stats.streak = (u16)(g_stats.streak < 0xFFFFu ? g_stats.streak + 1u : 0xFFFFu);
+    if (stats_goal_fixed())
+        g_stats.streak = (u16)(g_stats.streak < 0xFFFFu ? g_stats.streak + 1u : 0xFFFFu);
     g_stats.goal_day = d;
     s_goal_hit = 1;
 }

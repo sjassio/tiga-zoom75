@@ -121,7 +121,13 @@ static void flame(GfxFb *fb, u32 ms, int grown, GfxColor bg)
 static u32 s_start_ms, s_frame_ms;
 static u32 s_keys, s_pct, s_streak;     /* what it shows; kept when a new day starts at 0 */
 
-void party_start(void) { s_start_ms = fr_millis(); }
+static u8 s_fixed;                      /* a goal you chose has a streak, your average has none */
+
+void party_start(void)
+{
+    s_start_ms = fr_millis();
+    s_fixed = (u8)stats_goal_fixed();
+}
 
 int party_tick(u32 now)
 {
@@ -141,9 +147,10 @@ void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         s_streak = stats_streak();
     }
     char t[32]; int n;
+    const int dy = s_fixed ? 0 : 11;                            /* centred without the last line */
 
-    if (full) GfxDrawText(fb, sf, TEXT_X, 22, "GOAL REACHED", ink);
-    if (full || s_streak != was_streak) {
+    if (full) GfxDrawText(fb, sf, TEXT_X, 22 + dy, "GOAL REACHED", ink);
+    if (s_fixed && (full || s_streak != was_streak)) {
         GfxFillRect(fb, TEXT_X, 136, LCD_W - PAGE_EDGE - TEXT_X, LCD_H - PAGE_EDGE - 136, bg);
         n = u2s(t, s_streak);
         for (const char *p = " day streak"; *p; ) t[n++] = *p++;
@@ -151,16 +158,16 @@ void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         GfxDrawText(fb, sf, TEXT_X, 136, t, dim);
     }
     if (full || s_keys != was || s_pct != was_pct) {
-        GfxFillRect(fb, TEXT_X - 2, 44, LCD_W - PAGE_EDGE - TEXT_X + 2, 88, bg);
+        GfxFillRect(fb, TEXT_X - 2, 44 + dy, LCD_W - PAGE_EDGE - TEXT_X + 2, 88, bg);
         t[u2s(t, s_pct)] = 0;
-        int y = 46 - (bf->baseline - 50);
+        int y = 46 + dy - (bf->baseline - 50);
         GfxDrawText(fb, bf, TEXT_X - 2, y, t, ink);
         int px = TEXT_X + GfxTextWidth(bf, t);
         const GfxFont *pf = px + GfxTextWidth(mf, "%") > LCD_W - PAGE_EDGE ? sf : mf;   /* 444, 888 */
         GfxDrawText(fb, pf, px, y + bf->baseline - pf->baseline, "%", ink);
         fmt_num(t, s_keys);
-        GfxDrawText(fb, mf, TEXT_X, 103, t, ink);
-        GfxDrawText(fb, sf, TEXT_X + GfxTextWidth(mf, t) + 6, 103 + mf->baseline - sf->baseline, "keys", dim);
+        GfxDrawText(fb, mf, TEXT_X, 103 + dy, t, ink);
+        GfxDrawText(fb, sf, TEXT_X + GfxTextWidth(mf, t) + 6, 103 + dy + mf->baseline - sf->baseline, "keys", dim);
     }
 
     u32 g = el < GROW_MS ? GROW_MS - el : 0u;                   /* fast, then slower */

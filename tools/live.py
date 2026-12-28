@@ -6,6 +6,7 @@ mean something else, so every tool checks with running() before it writes.
 """
 import struct
 import sys
+from datetime import date
 
 from elftools.elf.elffile import ELFFile
 
@@ -17,6 +18,7 @@ MAGIC = 0x54494741               # g_vars_magic in settings.c
 STATS_MAGIC = 0x53544154
 STATS_MIN = 72                   # sizeof(stats_t) before the average WPM was added
 STATS_CHUNK = 24
+GOAL_DAY, STREAK, STREAK_RULE = 172, 178, 198     # offsets in stats_t
 
 
 def symbols(board):
@@ -57,6 +59,30 @@ async def redraw(client, syms):
         await write(client, syms["s_last_drawn"][0], b"\x00" * 4)
 
 
+def current_streak(blob):
+    """The block with its streak as the current firmware keeps it.
+
+    Older builds left a broken streak standing (streak_rule 0). The firmware corrects
+    that itself, but during a restore it could look when only half the block is in
+    place. The same rule as streak_from_older_build() in firmware/app/stats.c."""
+    if len(blob) < STREAK_RULE + 2 or struct.unpack_from("<H", blob, STREAK_RULE)[0]:
+        return blob
+    out = bytearray(blob)
+    struct.pack_into("<H", out, STREAK_RULE, 1)
+    year, month, day = struct.unpack_from("<HBB", blob, 4)
+    if year:
+        try:
+            today = (date(year, month, day) - date(1970, 1, 1)).days
+        except ValueError:
+            today = 0
+        reached = struct.unpack_from("<I", blob, GOAL_DAY)[0]
+        between = range(reached + 1, today)
+        if not (reached and 0 <= today - reached <= 3
+                and all((d + 3) % 7 >= 5 for d in between)):       # only Sat and Sun
+            struct.pack_into("<H", out, STREAK, 0)
+    return bytes(out)
+
+
 def stats_writes(blob, syms):
     """[(address, data)] that put a saved statistics block back.
 
@@ -67,7 +93,7 @@ def stats_writes(blob, syms):
     every second, also between two writes: with an older date in place too
     early it would start a new day halfway, and count the rest as today's."""
     addr, size = syms["g_stats"]
-    blob = blob[:size or STATS_MIN]
+    blob = current_streak(blob)[:size or STATS_MIN]
     return [(addr + off, blob[off:off + STATS_CHUNK])
             for off in reversed(range(0, len(blob), STATS_CHUNK))]
 

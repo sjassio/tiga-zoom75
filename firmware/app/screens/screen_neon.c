@@ -1040,6 +1040,7 @@ static int party_page(void)
 int  neon_party_active(void) { return s_party && party_page(); }
 void neon_party_stop(void)
 {
+    if (s_rec_kind) return;              /* a record covers it: not seen yet */
     s_party = 0;
     g_type_flash = 0;
     (void)stats_take_goal();             /* a goal reached meanwhile was shown too */

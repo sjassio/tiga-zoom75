@@ -119,7 +119,7 @@ static void flame(GfxFb *fb, u32 ms, int grown, GfxColor bg)
 }
 
 static u32 s_start_ms, s_frame_ms;
-static u32 s_keys, s_pct;               /* what it shows; kept when a new day starts at 0 */
+static u32 s_keys, s_pct, s_streak;     /* what it shows; kept when a new day starts at 0 */
 
 void party_start(void) { s_start_ms = fr_millis(); }
 
@@ -134,13 +134,18 @@ void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
     const GfxFont *sf = &font_montserrat_14, *mf = &font_montserrat_24, *bf = &font_montserrat_64_bold;
     GfxColor dim = blend565(ink, bg, 1, 2);
-    u32 el = fr_millis() - s_start_ms, was = s_keys, was_pct = s_pct;
-    if (g_stats.today >= stats_goal()) { s_keys = g_stats.today; s_pct = goal_pct(s_keys); }
+    u32 el = fr_millis() - s_start_ms, was = s_keys, was_pct = s_pct, was_streak = s_streak;
+    if (g_stats.today >= stats_goal()) {
+        s_keys = g_stats.today;
+        s_pct = goal_pct(s_keys);
+        s_streak = stats_streak();
+    }
     char t[32]; int n;
 
-    if (full) {
-        GfxDrawText(fb, sf, TEXT_X, 22, "GOAL REACHED", ink);
-        n = u2s(t, stats_streak());
+    if (full) GfxDrawText(fb, sf, TEXT_X, 22, "GOAL REACHED", ink);
+    if (full || s_streak != was_streak) {
+        GfxFillRect(fb, TEXT_X, 136, LCD_W - PAGE_EDGE - TEXT_X, LCD_H - PAGE_EDGE - 136, bg);
+        n = u2s(t, s_streak);
         for (const char *p = " day streak"; *p; ) t[n++] = *p++;
         t[n] = 0;
         GfxDrawText(fb, sf, TEXT_X, 136, t, dim);

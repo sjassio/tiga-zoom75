@@ -58,6 +58,8 @@ the Mac app and the installer.
 | **NEW RECORD** when you beat your best | **Your own colours**, picked with the arrow keys |
 | ![Daily goal](docs/screens/goal.png) | ![Typing pet](docs/screens/pet.png) |
 | **Daily goal** and the days in a row you reached it | **Typing pet**: runs as fast as you type |
+| ![Daily goal reached](docs/screens/goal-reached.png) | |
+| **Goal reached**: a flame for a minute, and the count goes on | |
 | ![Combo](docs/screens/combo.png) | ![Dino jump](docs/screens/game.png) |
 | **Combo**: how long can you keep typing? | **Dino jump**, a game with one button |
 | ![Screensaver](docs/screens/saver-walk.png) | ![Screensaver](docs/screens/saver-slide.png) |
@@ -121,7 +123,13 @@ numbers; on the keyboard they look the same.
   under 500 keys are left out; 5.000 until there is one), or a number you choose:
   press Fn+Enter on this page and use the arrows (hold one to go faster), or change
   it in the settings.
-  A Saturday or Sunday without typing does not break the streak.
+  A day only breaks the streak when you press 200 keys or more and still miss the
+  goal. Days with fewer keys, and every Saturday and Sunday, never break it.
+  Only a number you choose has a streak: with your average as the goal, about half
+  of all days fall below it, so the page shows none and the count stands still.
+  Reach the goal and a flame takes the screen (on the clock, stats or daily goal
+  page) and stays there until you press Esc. The percentage goes on past 100, and
+  the ring starts a second round in orange.
 - **Typing pet**: a dog, cat, penguin or Maltese (choose in the settings) that
   runs while you type, faster when you type faster (the dogs walk, trot from
   about 22 WPM, canter from 50 and gallop from 78, and take a moment to get there),

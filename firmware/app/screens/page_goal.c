@@ -2,37 +2,69 @@
 #include "stats.h"
 
 /* Daily goal: a ring that fills up to the number of keys you aim for, and the
- * number of days in a row it was reached (stats.c). The goal is your own daily average, or
- * the number chosen on the settings page. */
+ * number of days in a row it was reached (stats.c). Past the goal it goes round once
+ * more in orange. The goal is your own daily average, or the number chosen on the
+ * settings page; only that number has a streak. */
 
 #define RING_X  84
 #define RING_Y  96
 #define RING_R  60           /* outer radius */
 #define RING_IN 49           /* inner radius */
 
-/* Clockwise from the top, pct of the way round in ink, the rest dim. */
-static void ring(GfxFb *fb, u32 pct, GfxColor ink, GfxColor dim, GfxColor bg)
+/* Is this place in the ring in the filled part? Clockwise from the top; (ex, ey)
+ * is the direction of its end, at deg degrees. */
+static int filled(int dx, int dy, int deg, int ex, int ey)
 {
-    int deg = (int)(pct * 360u / 100u);
-    int ex = GfxSinQ12(deg), ey = -GfxCosQ12(deg);       /* end of the filled part */
+    if (deg >= 360) return 1;
+    if (deg <= 0) return 0;
+    int past_end = dx * ey - dy * ex;                    /* < 0: beyond the end, going round */
+    return deg <= 180 ? dx >= 0 && past_end >= 0 : dx >= 0 || past_end >= 0;
+}
+
+/* A second lap, over the full ring, for what is past the goal. */
+#define LAP_COLOR 0xFBC2             /* orange, as the flame */
+
+/* How far round, for one percentage; lap = the first one is full. */
+typedef struct { int deg, ex, ey, lap; } Fill;
+static Fill fill_of(int pct)
+{
+    Fill f = { .lap = pct > 100 };
+    f.deg = (pct > 200 ? 100 : f.lap ? pct - 100 : pct) * 360 / 100;
+    f.ex = GfxSinQ12(f.deg);
+    f.ey = -GfxCosQ12(f.deg);
+    return f;
+}
+static int zone(const Fill *f, int dx, int dy)           /* 0 empty, 1 filled, 2 second lap */
+{
+    return f->lap + filled(dx, dy, f->deg, f->ex, f->ey);
+}
+
+/* was = the pct that is on the screen: only the piece that differs is painted;
+ * < 0 = paint all of it. */
+static void ring(GfxFb *fb, int was, int pct, GfxColor ink, GfxColor dim, GfxColor bg)
+{
+    const Fill now = fill_of(pct), old = fill_of(was < 0 ? 0 : was);
+    const GfxColor color[3] = { dim, ink, LAP_COLOR };
     for (int dy = -RING_R; dy <= RING_R; dy++) {
         for (int dx = -RING_R; dx <= RING_R; dx++) {
             int d2 = dx * dx + dy * dy;
             if (d2 >= RING_R * RING_R || d2 <= (RING_IN - 1) * (RING_IN - 1)) continue;
-            int past_end = dx * ey - dy * ex;            /* < 0: beyond the end, going round */
-            int in;
-            if (deg >= 360) in = 1;
-            else if (deg <= 180) in = deg > 0 && dx >= 0 && past_end >= 0;
-            else in = dx >= 0 || past_end >= 0;
-            if (deg > 0 && deg <= 180 && dx < 0) in = 0;
+            int in = zone(&now, dx, dy);
+            if (was >= 0 && in == zone(&old, dx, dy)) continue;
             /* soften both edges: distance to the edge in quarters of a pixel */
             int q = 4, a = (RING_R * RING_R - d2) * 2 / RING_R;
             int b = (d2 - (RING_IN - 1) * (RING_IN - 1)) * 2 / RING_IN;
             if (a < q) q = a;
             if (b < q) q = b;
-            GfxPixel(fb, RING_X + dx, RING_Y + dy, blend565(in ? ink : dim, bg, q, 4));
+            GfxPixel(fb, RING_X + dx, RING_Y + dy, blend565(color[in], bg, q, 4));
         }
     }
+}
+
+u32 goal_pct(u32 keys)
+{
+    u32 pct = keys / (stats_goal() / 100u);
+    return pct > 999u ? 999u : pct;
 }
 
 /* Fn+Enter lets the arrows change the target, until Space, Esc, a letter, 20
@@ -94,14 +126,53 @@ static void draw_edit(GfxFb *fb, int x, GfxColor ink, GfxColor bg, GfxColor dim)
     }
 }
 
+#define TEXT_X 172           /* the right half */
+#define COUNT_Y (stats_goal_fixed() ? 46 : 70)   /* lower without a streak below it */
+#define COUNT_H 28           /* up to the line below it */
+
+static void draw_pct(GfxFb *fb, u32 pct, GfxColor ink)
+{
+    const GfxFont *mf = &font_montserrat_24;
+    char t[8]; int n = u2s(t, pct);
+    t[n++] = '%'; t[n] = 0;
+    text_center(fb, mf, RING_X - RING_R, 2 * RING_R, RING_Y - mf->line_height / 2, t, ink);
+}
+
+static void draw_count(GfxFb *fb, u32 today, GfxColor ink)
+{
+    char t[16];
+    fmt_num(t, today);
+    GfxDrawText(fb, &font_montserrat_24, TEXT_X, COUNT_Y, t, ink);
+}
+
+/* Painting the whole page takes the display too long to do on every key, so a
+ * key repaints the count only, and the ring and the percentage when they change. */
 static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
-    (void)full;
+    static u32 s_goal, s_streak, s_today;
+    static int s_pct;
+    static u8  s_was_edit, s_fixed;
     const GfxFont *sf = &font_montserrat_14, *mf = &font_montserrat_24;
-    GfxColor dim = blend565(ink, bg, 1, 2);
-    u32 goal = stats_goal(), today = g_stats.today;
-    u32 pct = today >= goal ? 100u : today / (goal / 100u);
-    char t[32]; int n;
+    GfxColor dim = blend565(ink, bg, 1, 2), track = blend565(ink, bg, 1, 5);
+    u32 goal = stats_goal(), today = g_stats.today, streak = stats_streak();
+    int pct = (int)goal_pct(today), fixed = stats_goal_fixed();
+
+    if (!full && !s_edit && !s_was_edit && goal == s_goal && streak == s_streak
+        && fixed == s_fixed) {
+        if (today != s_today) {
+            GfxFillRect(fb, TEXT_X, COUNT_Y, LCD_W - PAGE_SIDE - TEXT_X, COUNT_H, bg);
+            draw_count(fb, today, ink);
+        }
+        if (pct != s_pct) {
+            ring(fb, s_pct, pct, ink, track, bg);
+            GfxFillRect(fb, RING_X - 36, RING_Y - mf->line_height / 2, 72, mf->line_height, bg);
+            draw_pct(fb, (u32)pct, ink);
+        }
+        s_today = today; s_pct = pct;
+        return;
+    }
+    s_goal = goal; s_streak = streak; s_today = today; s_pct = pct; s_was_edit = s_edit;
+    s_fixed = (u8)fixed;
 
     GfxFbClear(fb, bg);
     GfxDrawText(fb, sf, PAGE_SIDE, 6, "DAILY GOAL", ink);
@@ -109,27 +180,27 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     int hw = hint_width(hint);
     draw_hint(fb, LCD_W - PAGE_SIDE - hw, hw, 6, hint, dim);
 
-    ring(fb, pct, ink, blend565(ink, bg, 1, 5), bg);
-    n = u2s(t, pct); t[n++] = '%'; t[n] = 0;
-    text_center(fb, mf, RING_X - RING_R, 2 * RING_R, RING_Y - mf->line_height / 2, t, ink);
+    ring(fb, -1, pct, ink, track, bg);
+    draw_pct(fb, (u32)pct, ink);
 
-    const int x = 172;
-    if (s_edit) { draw_edit(fb, x, ink, bg, dim); return; }
-    fmt_num(t, today);
-    GfxDrawText(fb, mf, x, 46, t, ink);
+    if (s_edit) { draw_edit(fb, TEXT_X, ink, bg, dim); return; }
+    draw_count(fb, today, ink);
+    char t[32]; int n;
     t[0] = 'o'; t[1] = 'f'; t[2] = ' ';
     n = 3 + fmt_num(t + 3, goal);
-    for (const char *p = " target"; *p; ) t[n++] = *p++;
+    for (const char *p = fixed ? " target" : " average"; *p; ) t[n++] = *p++;
     t[n] = 0;
-    GfxDrawText(fb, sf, x, 74, t, dim);
+    GfxDrawText(fb, sf, TEXT_X, COUNT_Y + COUNT_H, t, dim);
+    if (!fixed) return;
 
-    u32 streak = stats_streak();
     n = u2s(t, streak);
     for (const char *p = " day"; *p; ) t[n++] = *p++;
     t[n] = 0;
-    GfxDrawText(fb, mf, x, 104, t, ink);
-    GfxDrawText(fb, sf, x, 132, "streak", dim);
+    GfxDrawText(fb, mf, TEXT_X, 104, t, ink);
+    GfxDrawText(fb, sf, TEXT_X, 132, "streak", dim);
 }
+
+#define FRAME_MS 33u
 
 static int goal_tick(u32 now)
 {
@@ -137,8 +208,8 @@ static int goal_tick(u32 now)
     static u8 was;
     editing();                                       /* closes it when it is time */
     s_tick_ms = now;
-    if (!s_edit && !was && now - last_ms < 250u) return 0;   /* a burst of keys: one redraw */
-    u32 k = g_stats.today * 31u + stats_goal() * 7u + (g_stats.goal == 0u) + stats_streak() * 65537u;
+    if (!s_edit && !was && now - last_ms < FRAME_MS) return 0;
+    u32 k = g_stats.today * 31u + stats_goal() * 7u + (u32)stats_goal_fixed() + stats_streak() * 65537u;
     if (k == shown && s_edit == was) return 0;
     shown = k; was = s_edit; last_ms = now;
     return 1;

@@ -201,6 +201,7 @@ void draw_big_thousands(GfxFb *fb, u32 v, GfxColor fg, GfxColor bg)
 enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_EXTRA };
 #define PAGE_COUNT ((u32)(PAGE_EXTRA + EXTRA_COUNT))
 static u8  s_page;            /* PAGE_* */
+static u32 s_page_ms;         /* when the page was last changed */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
 static u8  s_picking;         /* colour picker open on top of the list */
@@ -266,6 +267,7 @@ void neon_page_step(int dir)
     } while (page_hidden(s_page));
     s_set_active = 0;
     g_type_flash = 0;
+    s_page_ms = fr_millis();
     neon_redraw();
 }
 
@@ -958,12 +960,12 @@ static void draw_stats_page(GfxFb *fb, int x0, int y0, int W, int H,
     }
 
     /* the day's total, big; the clock font's tall line box is trimmed */
-    int ny = y0 + 22 - (bf->baseline - 50);
+    int ny = y0 + 25 - (bf->baseline - 50);
     big_num(fb, x0 + CLK_SIDE, ny, g_stats.today, ink);
 
     /* keys per hour of today, 0..23 (the current hour bright), hours marked
      * underneath; scaled to the best 60 minutes so a record shows as full */
-    int cy0 = y0 + 76, ch = H - 76 - 60;
+    int cy0 = y0 + 80, ch = H - 80 - 60;
     u32 max = g_stats.best_hour;
     for (int i = 0; i < 24; i++) if (g_stats.hours[i] > max) max = g_stats.hours[i];
     if (max == 0u) max = 1u;
@@ -1025,6 +1027,26 @@ static void draw_record(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, G
                 s_rec_kind == STATS_REC_DAY ? "keys today" : "keys in 60 minutes", ink);
 }
 
+/* ---- daily goal reached --------------------------------------------------
+ * The flame (goal_party.c) waits for one of these pages, so it never covers a
+ * menu, the focus timer, the pet or a game. Only Esc puts it out: when a finished
+ * focus timer brings up its own page, the flame is back on the next of these. */
+static u8 s_party;
+
+static int party_page(void)
+{
+    return s_page == PAGE_CLOCK || s_page == PAGE_STATS || extra() == &page_goal;
+}
+int  neon_party_active(void) { return s_party && party_page(); }
+void neon_party_stop(void)
+{
+    if (s_rec_kind) return;              /* a record covers it: not seen yet */
+    s_party = 0;
+    g_type_flash = 0;
+    (void)stats_take_goal();             /* a goal reached meanwhile was shown too */
+    neon_redraw();
+}
+
 /* ---- "load a new screen?" -------------------------------------------------
  * Covers every page while the question is open (load_guard.c). */
 static void draw_load_question(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, GfxColor bg)
@@ -1082,6 +1104,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     /* The extra pages and the screensaver only paint what changed, unless
      * something else was on the screen since they last drew. */
     static u8 s_live_page;               /* what drew last; 0 = one of ours */
+    enum { LIVE_PARTY = 0xFEu, LIVE_SAVER = 0xFFu };
     static GfxColor s_live_ink, s_live_bg;
     u8 live_was = s_live_page;
     s_live_page = 0;
@@ -1099,6 +1122,20 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     if (s_rec_kind) {
         GfxFillTile(tile, bg);
         draw_record(fb, x0, y0, W, H, ink, bg);
+        return;
+    }
+
+    if (neon_party_active()) {
+        GfxClip saved = GfxFbPushClip(fb, (GfxBoundingBox){
+            PAGE_EDGE, PAGE_EDGE, LCD_W - 2 * PAGE_EDGE, LCD_H - 2 * PAGE_EDGE });
+        if (live_was != LIVE_PARTY || GfxIsScreenChangeFrame()) {
+            GfxFillTile(tile, bg);
+            party_draw(fb, ink, bg, 1);
+        } else {
+            party_draw(fb, ink, bg, 0);
+        }
+        s_live_page = LIVE_PARTY;
+        GfxFbPopClip(fb, saved);
         return;
     }
 
@@ -1125,7 +1162,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     }
     const ExtraPage *ep = extra();
     if (ep || s_saver) {
-        s_live_page = ep ? s_page : 0xFFu;
+        s_live_page = ep ? s_page : LIVE_SAVER;
         int full = live_was != s_live_page || GfxIsScreenChangeFrame()
                 || ink != s_live_ink || bg != s_live_bg;
         s_live_ink = ink; s_live_bg = bg;
@@ -1292,6 +1329,18 @@ static int neon_tick(void *data)
             return 1;
         }
         return 0;
+    }
+
+    /* not on a page that is only passed on the way to another */
+    if (!s_party && party_page() && now - s_page_ms >= 1000u && stats_take_goal()) {
+        s_party = 1;
+        party_start();
+        neon_redraw();
+        return 1;
+    }
+    if (neon_party_active()) {
+        g_type_flash = 0;                    /* the count shows the typing goes on */
+        return party_tick(now);
     }
 
     if (s_set_active && s_page == PAGE_SET && now - s_set_last_ms >= (s_picking ? PICK_IDLE_MS : SET_IDLE_MS)) {

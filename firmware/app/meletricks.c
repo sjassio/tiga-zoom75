@@ -294,7 +294,7 @@ static void handle_input(void)
             last_hid    = ev.code;
             last_hid_ms = ev.time_ms;
             if (!fresh) {
-                if (top == &s_neon_scr && !guard_asking() && !neon_egg_active()
+                if (top == &s_neon_scr && !guard_asking() && !neon_egg_active() && !neon_party_active()
                     && ev.time_ms - press_ms >= PICK_HOLD_MS
                     && ev.time_ms - repeat_ms >= (neon_picking() ? PICK_REPEAT_MS : LIST_REPEAT_MS)) {
                     repeat_ms = ev.time_ms;
@@ -345,6 +345,11 @@ static void handle_input(void)
                 static u8 egg_pos;
                 if (neon_egg_active()) {
                     if (ev.code == 0x29) neon_egg_hide();       /* Esc */
+                    egg_pos = 0;
+                    continue;
+                }
+                if (neon_party_active()) {
+                    if (ev.code == HID_ESC) neon_party_stop();
                     egg_pos = 0;
                     continue;
                 }
@@ -409,6 +414,7 @@ static void handle_input(void)
          * moves the selection down and Fn+PgDn up, Fn+Enter works
          * as Space: open or change the row, and "Done" steps back out. */
         if (top == &s_neon_scr) {
+            if (neon_party_active()) continue;       /* only Esc puts the flame out */
             if (neon_picking()) {            /* Fn keys step through the colours */
                 if (lcd_code == KBD_LCD_UP)         neon_pick_step(+1);
                 else if (lcd_code == KBD_LCD_DOWN)  neon_pick_step(-1);

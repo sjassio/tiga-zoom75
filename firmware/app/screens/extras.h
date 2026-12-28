@@ -41,6 +41,13 @@ void saver_start(void);
 int  saver_tick(void);
 void saver_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full);
 
+/* The daily goal is reached (goal_party.c): a flame over the clock, the
+ * stats and the daily goal page, until Esc. */
+void party_start(void);
+int  party_tick(u32 now);
+void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full);
+u32  goal_pct(u32 keys);                    /* of the daily goal; goes on past 100 */
+
 extern volatile u8 g_pet;                   /* which animal the pet is; host-pokeable */
 
 /* Drawing helpers shared with the main pages (screen_neon.c). */

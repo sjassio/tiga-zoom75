@@ -51,19 +51,25 @@ typedef struct {
     /* added for the extra pages; 0 = no data */
     u32 goal_day;        /* day (since 1970) the daily goal was last reached */
     u16 goal;            /* keys per day to aim for; 0 = your average */
-    u16 streak;          /* days in a row up to goal_day */
+    u16 streak;          /* days the goal was reached without a miss in between */
     u16 combo_best;
     u16 game_best;
     u16 days[STATS_DAYS];/* keys on the last days with typing, newest first */
-    u16 _pad2;
+    u16 streak_rule;     /* 0 = streak from an older build; STATS_RULE_* = it follows
+                          * the rule at stats_streak() */
 } stats_t;
 
 extern volatile stats_t g_stats;
 
 #define STATS_GOAL_DEFAULT 5000u         /* until there is a day to average */
 #define STATS_DAY_MIN      500u          /* a day with fewer keys is a day off */
+#define STATS_STREAK_MIN   200u          /* fewer keys on a day never break the streak */
 #define STATS_GOAL_STEP    1000u
 #define STATS_GOAL_MAX     30000u
+
+#define STATS_RULE_NOW  1u
+#define STATS_RULE_OPEN 2u               /* and goal_day was reached with the average as the
+                                          * goal: a number chosen later that day still counts */
 
 #define STATS_REC_HOUR 1u
 #define STATS_REC_DAY  2u
@@ -71,6 +77,7 @@ extern volatile stats_t g_stats;
 void stats_key(void);          /* one key press */
 void stats_tick(void);         /* once per loop: day rollover */
 u8   stats_take_record(void);  /* STATS_REC_* bits set since the last call */
+u8   stats_take_goal(void);    /* 1 once a day: the daily goal was reached */
 int  stats_hour_now(void);     /* current hour 0..23, -1 if the clock is not set */
 u32  stats_last60(void);       /* keys in the last 60 minutes */
 void stats_type_key(u32 t_ms); /* one typing key (see above), for the average WPM */
@@ -78,8 +85,12 @@ u32  stats_wpm_avg(int hours); /* average WPM over the last 1 or 24 hours of
                                 * typing time, or STATS_WPM_NONE */
 
 u32  stats_goal(void);         /* the daily goal, in keys */
+int  stats_goal_fixed(void);   /* 1 = a number you chose, 0 = your average */
 void stats_goal_step(int dir); /* one step up or down, round through "average" */
-u32  stats_streak(void);       /* days in a row the goal was reached; Saturday
-                                * and Sunday never break it */
+u32  stats_streak(void);       /* days the goal was reached. A day breaks it with
+                                * STATS_STREAK_MIN keys or more but not the goal;
+                                * a Saturday or Sunday never does. With your
+                                * average as the goal it stands still, and is not
+                                * shown: about half of all days are below average */
 
 #endif

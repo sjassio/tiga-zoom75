@@ -1,8 +1,9 @@
 #include "extras.h"
 #include "stats.h"
 
-/* Dino jump: an endless run through the desert, faster and faster. Fn+Enter
- * starts and jumps, everything else goes by itself. Only Fn+Enter is used, because ordinary keys would also type on the computer. */
+/* Dino jump: an endless run through the desert, faster and faster. Space (or
+ * Fn+Enter) starts and jumps, everything else goes by itself. The keyboard also
+ * sends Space to the computer; Fn+Enter it does not. */
 
 #define GROUND_Y  140
 #define DINO_X    48              /* its middle; the tail and the head do not count for a hit */
@@ -11,7 +12,9 @@
 #define JUMP_V    400             /* px/s: about 60 px high, 0.6 s in the air */
 #define GRAVITY   1333            /* px/s^2 */
 #define N_OBS     3
-#define GROUND_LOOP 1440          /* px; both the sand (160) and a stride (36) fit in it */
+#define GROUND_LOOP 160           /* px, one stretch of sand */
+#define STRIDE    36              /* px, one step of the dino */
+#define LEGS_MAX  220             /* px/s; faster legs than this only flicker */
 #define FLYERS_FROM 250u          /* score at which the first flying reptile may come */
 
 enum { G_READY, G_RUN, G_OVER };
@@ -26,20 +29,25 @@ static Obstacle s_obs[N_OBS];
 static int s_y16, s_v;            /* height above the ground (1/16 px), speed (px/s) */
 static u32 s_ms, s_last_ms, s_over_ms;
 static u32 s_score;
-static int s_way16;               /* distance run, for the ground (1/16 px) */
+static int s_way16, s_legs16;     /* distance run, for the ground and the legs (1/16 px) */
 static u8  s_repaint;
 
 static int rnd(int n) { return (rand() & 0x7FFF) % n; }
-static int speed(void)            /* px/s: 140, up to 260 after 60 s */
+/* px/s: from 150 it never stops growing, but slower and slower: 315 after half
+ * a minute, 400 after one, 470 at 1000 points, 595 at 3000, never quite 700. A
+ * jump takes 0.6 s and two obstacles are 0.95 s apart at any speed, so what gets
+ * harder is seeing them in time. */
+static int speed(void)
 {
-    u32 v = 140u + s_ms / 500u;
-    return (int)(v > 260u ? 260u : v);
+    u32 t = s_ms / 100u;
+    return (int)(150u + 550u * t / (t + 700u));
 }
 
 static void place(Obstacle *o, int after16)
 {
     /* always at least 0.95 s between two, so every one can be jumped */
-    int gap = speed() * (95 + rnd(90)) / 100;
+    int spare = s_score < 1125u ? 90 - (int)(s_score / 25u) : 45;    /* closer together later on */
+    int gap = speed() * (95 + rnd(spare)) / 100;
     o->x16 = after16 + gap * 16;
     static const u8 SIZE[5][2] = { { 14, 20 }, { 18, 28 }, { 27, 20 }, { 24, 26 }, { 24, 70 } };
     o->kind = rnd(s_score >= FLYERS_FROM ? 5 : 3);
@@ -60,6 +68,8 @@ static void game_enter(void)
     for (int i = 0; i < N_OBS; i++) { place(&s_obs[i], x); x = s_obs[i].x16; }
     s_repaint = 1;
 }
+
+static void game_key(u8 code) { if (code == HID_SPACE) game_enter(); }
 
 static int hit(void)
 {
@@ -85,6 +95,8 @@ static void step(int ms)
         if (s_y16 <= 0) { s_y16 = 0; s_v = 0; }
     }
     s_way16 = (s_way16 + speed() * ms * 16 / 1000) % (GROUND_LOOP * 16);
+    int legs = speed() < LEGS_MAX ? speed() : LEGS_MAX;
+    s_legs16 = (s_legs16 + legs * ms * 16 / 1000) % (STRIDE * 16);
     int far = 0;
     for (int i = 0; i < N_OBS; i++) {
         s_obs[i].x16 -= speed() * ms * 16 / 1000;
@@ -121,14 +133,6 @@ static int cloud_x(int i)             /* slowly to the left, round and round */
     return (int)((u32)(i * 127 + span * 64) - s_ms / 60u) % span - CLOUD_W;
 }
 
-static int digits(char *b, u32 v)     /* 00054 */
-{
-    if (v > 99999u) v = 99999u;
-    for (int i = 4; i >= 0; i--) { b[i] = (char)('0' + v % 10u); v /= 10u; }
-    b[5] = 0;
-    return 5;
-}
-
 static void clear(GfxFb *fb, const Box *b, GfxColor bg) { GfxFillRect(fb, b->x, b->y, b->w, b->h, bg); }
 
 static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
@@ -159,7 +163,7 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 
     for (int i = 0; i < CLOUDS; i++) 
         sky[i] = animal_draw_plain(fb, ANIMAL_SCENE, POSE_CLOUD, 0, cloud_x(i) + CLOUD_W / 2,
-                                   CLOUD_Y[i] + CLOUD_H, faint, bg);
+                                   CLOUD_Y[i] + CLOUD_H, faint);
 
     /* the ground: a line, with stones and sand that run past */
     GfxFillRect(fb, 0, GROUND_Y, LCD_W, 2, dim);
@@ -176,13 +180,13 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         int fly = o->kind >= O_LOW;
         obs[i] = animal_draw(fb, ANIMAL_SCENE, fly ? POSE_FLYER : POSE_CACTUS, fly ? (int)(s_ms / 70u) : o->kind,
                              o->x16 / 16 + o->w / 2,
-                             GROUND_Y - (o->kind == O_HIGH ? FLY_HIGH : fly ? FLY_LOW : 0), bg);
+                             GROUND_Y - (o->kind == O_HIGH ? FLY_HIGH : fly ? FLY_LOW : 0));
     }
     int still = s_state != G_RUN || s_y16 > 0;
     dino = animal_draw(fb, ANIMAL_DINO, still ? POSE_SIT : POSE_RUN,
                        s_state == G_OVER ? DINO_HIT : s_state == G_READY ? DINO_STILL
-                           : still ? DINO_ROAR : s_way16 / 16 / 6,         /* as fast as the ground */
-                       DINO_X, GROUND_Y - (s_state == G_READY ? 0 : s_y16 / 16), bg);
+                           : still ? DINO_ROAR : s_legs16 / 16 / 6,
+                       DINO_X, GROUND_Y - (s_state == G_READY ? 0 : s_y16 / 16));
 
     /* the score blinks for a moment at every 100 */
     int blink = s_state == G_RUN && s_score >= 100u && s_score % 100u < 8u && (s_score & 2u);
@@ -190,18 +194,19 @@ static void game_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     if (blink) sc = 0xFFFFFFFEu;
     if (sc != score_shown) {
         score_shown = sc;
-        int sx = LCD_W - PAGE_SIDE - GfxTextWidth(sf, "00000");
+        int right = LCD_W - PAGE_SIDE, hi = right - GfxTextWidth(sf, "00.000") - 14;
         GfxFillRect(fb, 160, 6, LCD_W - 160, sf->line_height, bg);
-        t[0] = 'H'; t[1] = 'I'; t[2] = ' ';
-        digits(t + 3, g_stats.game_best);
-        GfxDrawText(fb, sf, sx - 14 - GfxTextWidth(sf, t), 6, t, dim);
-        digits(t, sc);
-        if (!blink) GfxDrawText(fb, sf, sx, 6, t, ink);
+        int n = 0;
+        for (const char *p = "Best "; *p; ) t[n++] = *p++;
+        fmt_num(t + n, g_stats.game_best);
+        GfxDrawText(fb, sf, hi - GfxTextWidth(sf, t), 6, t, dim);
+        fmt_num(t, sc);
+        if (!blink) GfxDrawText(fb, sf, right - GfxTextWidth(sf, t), 6, t, ink);
     }
     if (!full || s_state == G_RUN) return;
     if (s_state == G_OVER) text_center(fb, mf, 0, LCD_W, 26, "GAME OVER", ink);
     text_center(fb, sf, 0, LCD_W, LCD_H - sf->line_height - 4,
-                s_state == G_OVER ? "Fn+Enter  again" : "Fn+Enter  start, then jump", dim);
+                s_state == G_OVER ? "Space  again" : "Space  start, then jump", dim);
 }
 
-const ExtraPage page_game = { .draw = game_draw, .tick = game_tick, .enter = game_enter };
+const ExtraPage page_game = { .name = "Dino jump", .draw = game_draw, .tick = game_tick, .key = game_key, .enter = game_enter };

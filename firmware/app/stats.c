@@ -154,8 +154,16 @@ static void goal_check(void)
 void stats_goal_step(int dir)
 {
     u32 g = g_stats.goal > STATS_GOAL_MAX ? 0u : g_stats.goal;
-    if (dir > 0) g = g + STATS_GOAL_STEP > STATS_GOAL_MAX ? 0u : g + STATS_GOAL_STEP;
-    else         g = g == 0u ? STATS_GOAL_MAX : g < STATS_GOAL_STEP ? 0u : g - STATS_GOAL_STEP;
+    if (g == 0u) {                               /* from the average to the round number next to it */
+        u32 avg = stats_goal();
+        g = (dir > 0 ? avg / STATS_GOAL_STEP + 1u : (avg - 1u) / STATS_GOAL_STEP) * STATS_GOAL_STEP;
+        if (g < STATS_GOAL_STEP) g = STATS_GOAL_STEP;
+        if (g > STATS_GOAL_MAX)  g = STATS_GOAL_MAX;
+    } else if (dir > 0) {
+        g = g + STATS_GOAL_STEP > STATS_GOAL_MAX ? 0u : g + STATS_GOAL_STEP;
+    } else {
+        g = g < STATS_GOAL_STEP ? 0u : g - STATS_GOAL_STEP;
+    }
     g_stats.goal = (u16)g;
 }
 

@@ -4,6 +4,9 @@
 // Performance: much faster than a u16 store loop
 static inline void fill_u32_burst(u32 *dst, u32 n, u32 v)
 {
+#ifndef __arm__                     /* the browser emulator */
+    while (n--) *dst++ = v;
+#else
     __asm__ volatile (
         "cmp     %[n], #8           \n"
         "blt     2f                 \n"
@@ -32,6 +35,7 @@ static inline void fill_u32_burst(u32 *dst, u32 n, u32 v)
         : [v] "r" (v)
         : "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "memory", "cc"
     );
+#endif
 }
 
 static void fill_color(u16 *p, u32 n_pixels, u16 c)

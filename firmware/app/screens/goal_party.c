@@ -1,7 +1,7 @@
 #include "extras.h"
 #include "stats.h"
 
-/* The daily goal is reached: a burning flame takes the screen for a minute, with
+/* The daily goal is reached: a burning flame takes the screen until Esc, with
  * how far past the goal you are and the streak next to it. Both keep counting.
  * screen_neon.c decides when it is up. */
 
@@ -77,12 +77,13 @@ static void flame(GfxFb *fb, u32 ms, int grown, GfxColor bg)
 {
     static GfxColor row[FLAME_W];
     int tall[LAYERS][TONGUES], turn[LAYERS][TONGUES];           /* the same for every row */
+    u32 loop = ms % 360000u;            /* every sway fits in this a whole number of times */
     for (int l = 0; l < LAYERS; l++)
         for (int k = 0; k < TONGUES; k++) {
             const Tongue *t = &LAYER[l].t[k];
-            int breath = GfxSinQ12((int)(ms * (u32)(t->speed * 2 + 37) / 1000u % 360u) + t->phase);
+            int breath = GfxSinQ12((int)(loop * (u32)(t->speed * 2 + 37) / 1000u % 360u) + t->phase);
             tall[l][k] = t->tall * (4096 + breath / 16) / 4096 * grown / 256;
-            turn[l][k] = (int)(ms * (u32)t->speed / 1000u % 360u) + t->phase;
+            turn[l][k] = (int)(loop * (u32)t->speed / 1000u % 360u) + t->phase;
         }
 
     for (int y = 0; y < FLAME_H; y++) {
@@ -118,6 +119,7 @@ static void flame(GfxFb *fb, u32 ms, int grown, GfxColor bg)
 }
 
 static u32 s_start_ms, s_frame_ms;
+static u32 s_keys, s_pct;               /* what it shows; kept when a new day starts at 0 */
 
 void party_start(void) { s_start_ms = fr_millis(); }
 
@@ -128,14 +130,12 @@ int party_tick(u32 now)
     return 1;
 }
 
-int party_over(u32 now) { return now - s_start_ms >= GOAL_SHOW_MS; }
-
 void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
-    static u32 s_today;
     const GfxFont *sf = &font_montserrat_14, *mf = &font_montserrat_24, *bf = &font_montserrat_64_bold;
     GfxColor dim = blend565(ink, bg, 1, 2);
-    u32 el = fr_millis() - s_start_ms, today = g_stats.today;
+    u32 el = fr_millis() - s_start_ms, was = s_keys, was_pct = s_pct;
+    if (g_stats.today >= stats_goal()) { s_keys = g_stats.today; s_pct = goal_pct(s_keys); }
     char t[32]; int n;
 
     if (full) {
@@ -145,22 +145,19 @@ void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         t[n] = 0;
         GfxDrawText(fb, sf, TEXT_X, 136, t, dim);
     }
-    if (full || today != s_today) {
-        s_today = today;
+    if (full || s_keys != was || s_pct != was_pct) {
         GfxFillRect(fb, TEXT_X - 2, 44, LCD_W - PAGE_EDGE - TEXT_X + 2, 88, bg);
-        t[u2s(t, goal_pct(today))] = 0;
+        t[u2s(t, s_pct)] = 0;
         int y = 46 - (bf->baseline - 50);
         GfxDrawText(fb, bf, TEXT_X - 2, y, t, ink);
         int px = TEXT_X + GfxTextWidth(bf, t);
         const GfxFont *pf = px + GfxTextWidth(mf, "%") > LCD_W - PAGE_EDGE ? sf : mf;   /* 444, 888 */
         GfxDrawText(fb, pf, px, y + bf->baseline - pf->baseline, "%", ink);
-        fmt_num(t, today);
+        fmt_num(t, s_keys);
         GfxDrawText(fb, mf, TEXT_X, 103, t, ink);
         GfxDrawText(fb, sf, TEXT_X + GfxTextWidth(mf, t) + 6, 103 + mf->baseline - sf->baseline, "keys", dim);
     }
 
-    u32 left = el < GOAL_SHOW_MS ? GOAL_SHOW_MS - el : 0u;
-    u32 g = el < GROW_MS ? el : left < GROW_MS ? left : GROW_MS;
-    g = GROW_MS - g;                                            /* fast, then slower */
+    u32 g = el < GROW_MS ? GROW_MS - el : 0u;                   /* fast, then slower */
     flame(fb, el, 256 - (int)(g * g / (GROW_MS * GROW_MS / 256u)), bg);
 }

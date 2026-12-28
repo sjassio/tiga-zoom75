@@ -414,7 +414,7 @@ static void handle_input(void)
          * moves the selection down and Fn+PgDn up, Fn+Enter works
          * as Space: open or change the row, and "Done" steps back out. */
         if (top == &s_neon_scr) {
-            if (neon_party_active()) { neon_party_stop(); continue; }
+            if (neon_party_active()) continue;       /* only Esc puts the flame out */
             if (neon_picking()) {            /* Fn keys step through the colours */
                 if (lcd_code == KBD_LCD_UP)         neon_pick_step(+1);
                 else if (lcd_code == KBD_LCD_DOWN)  neon_pick_step(-1);

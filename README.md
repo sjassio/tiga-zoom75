@@ -124,8 +124,8 @@ numbers; on the keyboard they look the same.
   press Fn+Enter on this page and use the arrows (hold one to go faster), or change
   it in the settings.
   A Saturday or Sunday without typing does not break the streak.
-  Reach the goal and a flame takes the screen for a minute (on the clock, stats or
-  daily goal page; Esc or Fn+Enter puts it out). The percentage goes on past 100, and
+  Reach the goal and a flame takes the screen (on the clock, stats or daily goal
+  page) and stays there until you press Esc. The percentage goes on past 100, and
   the ring starts a second round in orange.
 - **Typing pet**: a dog, cat, penguin or Maltese (choose in the settings) that
   runs while you type, faster when you type faster (the dogs walk, trot from

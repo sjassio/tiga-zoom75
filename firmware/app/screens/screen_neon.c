@@ -1029,16 +1029,22 @@ static void draw_record(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, G
 
 /* ---- daily goal reached --------------------------------------------------
  * The flame (goal_party.c) waits for one of these pages, so it never covers a
- * menu, the focus timer, the pet or a game. Esc, Fn+Enter or Fn+PgUp / PgDn
- * put it out. */
+ * menu, the focus timer, the pet or a game. Only Esc puts it out: when a finished
+ * focus timer brings up its own page, the flame is back on the next of these. */
 static u8 s_party;
 
 static int party_page(void)
 {
     return s_page == PAGE_CLOCK || s_page == PAGE_STATS || extra() == &page_goal;
 }
-int  neon_party_active(void) { return s_party; }
-void neon_party_stop(void)   { s_party = 0; g_type_flash = 0; neon_redraw(); }
+int  neon_party_active(void) { return s_party && party_page(); }
+void neon_party_stop(void)
+{
+    s_party = 0;
+    g_type_flash = 0;
+    (void)stats_take_goal();             /* a goal reached meanwhile was shown too */
+    neon_redraw();
+}
 
 /* ---- "load a new screen?" -------------------------------------------------
  * Covers every page while the question is open (load_guard.c). */
@@ -1118,7 +1124,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         return;
     }
 
-    if (s_party) {
+    if (neon_party_active()) {
         GfxClip saved = GfxFbPushClip(fb, (GfxBoundingBox){
             PAGE_EDGE, PAGE_EDGE, LCD_W - 2 * PAGE_EDGE, LCD_H - 2 * PAGE_EDGE });
         if (live_was != LIVE_PARTY || GfxIsScreenChangeFrame()) {
@@ -1331,9 +1337,8 @@ static int neon_tick(void *data)
         neon_redraw();
         return 1;
     }
-    if (s_party) {
+    if (neon_party_active()) {
         g_type_flash = 0;                    /* the count shows the typing goes on */
-        if (party_over(now) || !party_page()) { neon_party_stop(); return 1; }
         return party_tick(now);
     }
 

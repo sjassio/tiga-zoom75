@@ -201,6 +201,7 @@ void draw_big_thousands(GfxFb *fb, u32 v, GfxColor fg, GfxColor bg)
 enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_EXTRA };
 #define PAGE_COUNT ((u32)(PAGE_EXTRA + EXTRA_COUNT))
 static u8  s_page;            /* PAGE_* */
+static u32 s_page_ms;         /* when the page was last changed */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
 static u8  s_picking;         /* colour picker open on top of the list */
@@ -266,6 +267,7 @@ void neon_page_step(int dir)
     } while (page_hidden(s_page));
     s_set_active = 0;
     g_type_flash = 0;
+    s_page_ms = fr_millis();
     neon_redraw();
 }
 
@@ -1322,7 +1324,8 @@ static int neon_tick(void *data)
         return 0;
     }
 
-    if (!s_party && party_page() && stats_take_goal()) {
+    /* not on a page that is only passed on the way to another */
+    if (!s_party && party_page() && now - s_page_ms >= 1000u && stats_take_goal()) {
         s_party = 1;
         party_start();
         neon_redraw();

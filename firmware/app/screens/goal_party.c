@@ -13,7 +13,7 @@
 #define FLAME_Y  6
 #define FLAME_W  136
 #define FLAME_H  (LCD_H - 2 * FLAME_Y)
-#define TEXT_X   158
+#define TEXT_X   155
 
 /* The fire is worked out on a grid of 2 x 2 pixels and smoothed on the way to
  * the screen. Every place has a heat, 0 to 255: how far it is inside the shape of a
@@ -158,7 +158,7 @@ int party_tick(u32 now)
     return 1;
 }
 
-int party_over(u32 now) { return now - s_start_ms >= PARTY_MS; }
+int party_over(u32 now) { return now - s_start_ms >= GOAL_SHOW_MS; }
 
 void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
@@ -178,17 +178,19 @@ void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     }
     if (full || today != s_today) {
         s_today = today;
-        GfxFillRect(fb, TEXT_X, 44, LCD_W - PAGE_EDGE - TEXT_X, 88, bg);
+        GfxFillRect(fb, TEXT_X - 2, 44, LCD_W - PAGE_EDGE - TEXT_X + 2, 88, bg);
         t[u2s(t, goal_pct(today))] = 0;
         int y = 46 - (bf->baseline - 50);
         GfxDrawText(fb, bf, TEXT_X - 2, y, t, ink);
-        GfxDrawText(fb, mf, TEXT_X + GfxTextWidth(bf, t), y + bf->baseline - mf->baseline, "%", ink);
+        int px = TEXT_X + GfxTextWidth(bf, t);
+        const GfxFont *pf = px + GfxTextWidth(mf, "%") > LCD_W - PAGE_EDGE ? sf : mf;   /* 444, 888 */
+        GfxDrawText(fb, pf, px, y + bf->baseline - pf->baseline, "%", ink);
         fmt_num(t, today);
         GfxDrawText(fb, mf, TEXT_X, 103, t, ink);
         GfxDrawText(fb, sf, TEXT_X + GfxTextWidth(mf, t) + 6, 103 + mf->baseline - sf->baseline, "keys", dim);
     }
 
-    u32 left = el < PARTY_MS ? PARTY_MS - el : 0u;
+    u32 left = el < GOAL_SHOW_MS ? GOAL_SHOW_MS - el : 0u;
     u32 g = el < GROW_MS ? el : left < GROW_MS ? left : GROW_MS;
     g = GROW_MS - g;                                            /* fast, then slower */
     flame(fb, el, 256 - (int)(g * g / (GROW_MS * GROW_MS / 256u)), bg);

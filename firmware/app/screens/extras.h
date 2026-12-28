@@ -43,7 +43,7 @@ void saver_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full);
 
 /* The daily goal is reached (goal_party.c): a flame for a minute, over the clock,
  * the stats and the daily goal page. */
-#define PARTY_MS 60000u
+#define GOAL_SHOW_MS 60000u
 void party_start(void);
 int  party_tick(u32 now);
 int  party_over(u32 now);

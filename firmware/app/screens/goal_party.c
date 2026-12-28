@@ -15,94 +15,44 @@
 #define FLAME_H  (LCD_H - 2 * FLAME_Y)
 #define TEXT_X   155
 
-/* The fire is worked out on a grid of 2 x 2 pixels and smoothed on the way to
- * the screen. Every place has a heat, 0 to 255: how far it is inside the shape of a
- * flame, pushed about by noise that streams upwards. The heat picks the colour. */
-#define GW (FLAME_W / 2 + 1)
-#define GH (FLAME_H / 2 + 1)
-#define FOOT (GH - 5)                   /* the row of the foot of the flame */
-#define TALL 72                         /* rows from the foot to the tip */
+/* The flame is drawn, not simulated: three layers, each made of tongues that sway on
+ * their own. Every row is put together in memory first, with soft edges, and
+ * then sent to the screen in one go, so nothing flickers. */
+#define BASE (FLAME_H - 4)              /* the row of the foot */
+#define BOWL 34                         /* the lowest rows stay inside a round bottom */
 
-/* Half the width of the flame in 1/255 of its widest, 0 (foot) to 32 (tip). */
-static const u8 SHAPE[34] = {
-    128, 171, 200, 221, 236, 247, 253, 255, 254, 251, 248, 243, 239, 234, 228, 222, 216,
-    209, 202, 194, 186, 178, 170, 161, 152, 143, 133, 124, 114, 103, 93, 82, 71, 71 };
+/* Half the width of a tongue in 1/255 of its widest, 0 (foot) to 32 (tip). */
+static const u8 SHAPE[33] = {
+    0, 113, 156, 185, 207, 224, 236, 245, 251, 255, 252, 245, 236, 227, 217, 207, 195,
+    184, 172, 159, 147, 134, 121, 108, 94, 81, 68, 55, 43, 31, 19, 9, 0 };
 
-static u8       s_noise[64][64];        /* smooth, repeats in both directions */
-static GfxColor s_color[256];           /* heat -> colour, over the background */
+typedef struct {
+    s16 x, half, tall;                  /* off the middle, half its width, height: pixels */
+    s16 sway, speed, phase;             /* pixels at the tip, degrees a second, degrees */
+} Tongue;
 
-static void make_noise(void)
+#define LAYERS  3
+#define TONGUES 3
+static const struct { GfxColor foot, tip; Tongue t[TONGUES]; } LAYER[LAYERS] = {
+    { RGB(255, 104, 10), RGB(214, 24, 34), {
+        { 0, 53, 150, 26, 150, 0 }, { -28, 25, 88, 14, 170, 80 }, { 30, 23, 102, 16, 160, 190 } } },
+    { RGB(255, 186, 30), RGB(255, 96, 8), {
+        { 0, 36, 104, 20, 170, 330 }, { 16, 17, 68, 10, 190, 150 }, { 0 } } },
+    { RGB(255, 250, 220), RGB(255, 206, 60), {
+        { 0, 20, 58, 11, 190, 300 }, { 0 }, { 0 } } },
+};
+
+/* Colour a run of the row, x in 1/16 pixel, with soft ends. */
+static void run(GfxColor *row, int x0, int x1, GfxColor c)
 {
-    static u8 dot[8][8];
-    u32 r = 0x2545F491u;
-    for (int i = 0; i < 64; i++) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; dot[i >> 3][i & 7] = (u8)(r >> 8); }
-    for (int y = 0; y < 64; y++) {
-        int j = y >> 3, v = y & 7;
-        v = v * v * (24 - 2 * v);                                /* 0..512, eased */
-        for (int x = 0; x < 64; x++) {
-            int i = x >> 3, u = x & 7;
-            u = u * u * (24 - 2 * u);
-            int a = dot[j][i] * (512 - u) + dot[j][(i + 1) & 7] * u;
-            int b = dot[(j + 1) & 7][i] * (512 - u) + dot[(j + 1) & 7][(i + 1) & 7] * u;
-            s_noise[y][x] = (u8)(((a >> 9) * (512 - v) + (b >> 9) * v) >> 9);
-        }
-    }
-}
-
-static int noise(u32 x, u32 y)                                  /* in 1/256; -128..127 */
-{
-    u32 i = x >> 8 & 63u, j = y >> 8 & 63u, u = x & 255u, v = y & 255u;
-    const u8 *a = s_noise[j], *b = s_noise[(j + 1u) & 63u];
-    u32 k = (i + 1u) & 63u;
-    u32 p = a[i] * (256u - u) + a[k] * u, q = b[i] * (256u - u) + b[k] * u;
-    return (int)((p * (256u - v) + q * v) >> 16) - 128;
-}
-
-static void make_colors(GfxColor bg)
-{
-    static const struct { u8 at, r, g, b; } STOP[] = {
-        { 0, 0, 0, 0 }, { 26, 150, 14, 20 }, { 70, 226, 44, 16 }, { 120, 255, 112, 8 },
-        { 172, 255, 184, 28 }, { 220, 255, 232, 120 }, { 255, 255, 250, 224 } };
-    int k = 1;
-    for (int h = 0; h < 256; h++) {
-        while (h > STOP[k].at) k++;
-        int n = h - STOP[k - 1].at, d = STOP[k].at - STOP[k - 1].at;
-        if (k == 1) { s_color[h] = blend565(RGB(STOP[1].r, STOP[1].g, STOP[1].b), bg, n, d); continue; }
-        int r = STOP[k - 1].r + (STOP[k].r - STOP[k - 1].r) * n / d;
-        int g = STOP[k - 1].g + (STOP[k].g - STOP[k - 1].g) * n / d;
-        int b = STOP[k - 1].b + (STOP[k].b - STOP[k - 1].b) * n / d;
-        s_color[h] = RGB(r, g, b);
-    }
-}
-
-/* One row of the grid: hot in the middle and low down, and the higher up, the
- * more the noise eats away, which leaves separate licking tongues. */
-static void heat_row(u8 *out, int gy, u32 ms, int grown)
-{
-    int up = FOOT - gy;                                         /* rows above the foot */
-    int t = up * 32 * 256 / TALL * 256 / (grown + 1);           /* height, 0..32 in 1/256 */
-    int z = t < 0 ? 0 : t >> 4;                                 /* the same, 0..512 */
-    for (int gx = 0; gx < GW; gx++) out[gx] = 0;
-    if (t < -640 || t >= 32 * 256) return;
-    int i = t < 0 ? 0 : t >> 8, f = t < 0 ? 0 : t & 255;
-    int w = SHAPE[i] * (256 - f) + SHAPE[i + 1] * f;            /* 0..255 * 256 */
-    if (t < 0) w = w / 256 * (256 - t * t / 1700);              /* round at the foot */
-    int half = (w >> 8) * 30 * (128 + grown / 2) / 256;         /* in 1/255 column */
-    if (half < 60) return;
-    int sway = GfxSinQ12((int)(ms / 7u % 360u) - up * 3) * z / 512 * z / 1440;
-    int eat = 60 + z * 3 / 8 + z * z / 682;                     /* 60..636 */
-    int tip = z > 288 ? (z - 288) * (z - 288) / 146 : 0;        /* nothing reaches the top of the box */
-    for (int gx = 0; gx < GW; gx++) {
-        int slow = noise((u32)(gx * 70 + 4096), (u32)(gy * 40) + ms * 5u);
-        int x = (gx - GW / 2) * 255 + sway + slow * (z + 128) / 48;
-        if (x < 0) x = -x;
-        if (x >= half) continue;
-        int fast = noise((u32)(gx * 210 + slow * 2 + 9000), (u32)(gy * 50) + ms * 8u);
-        int q = x * 256 / half, in = 256 - q * q / 256;         /* 0 at the edge, 256 in the middle */
-        int n = 110 - slow - fast * 3 / 2;                      /* about 0..256: what is eaten */
-        int h = in * (280 - z / 8) / 256 - (n < 0 ? 0 : n) * eat / 256 - tip;
-        out[gx] = (u8)(h < 0 ? 0 : h > 255 ? 255 : h);
-    }
+    if (x0 < 0) x0 = 0;
+    if (x1 > FLAME_W * 16 - 1) x1 = FLAME_W * 16 - 1;
+    if (x1 <= x0) return;
+    int a = x0 >> 4, b = x1 >> 4;
+    if (a == b) { row[a] = blend565(c, row[a], x1 - x0, 16); return; }
+    row[a] = blend565(c, row[a], 16 - (x0 & 15), 16);
+    for (int x = a + 1; x < b; x++) row[x] = c;
+    row[b] = blend565(c, row[b], x1 & 15, 16);
 }
 
 /* Sparks that come off the top and fade on the way up. */
@@ -110,46 +60,66 @@ static void heat_row(u8 *out, int gy, u32 ms, int grown)
 static void sparks(GfxColor *row, int y, u32 ms, GfxColor bg)
 {
     for (int i = 0; i < SPARKS; i++) {
-        u32 life = 1500u + (u32)i * 190u, at = (ms + (u32)i * 611u) % life, turn = (ms + (u32)i * 611u) / life;
-        int p = (int)(at * 256u / life);                        /* 0..255 of its way */
-        int sy = 100 - i * 6 - p * (94 - i * 6) / 256;
-        if (y != sy && y != sy + 1) continue;
-        int side = (int)((turn * 53u + (u32)i * 29u) % 76u) - 38;
-        int sx = FLAME_W / 2 + side + GfxSinQ12((int)(ms / 5u % 360u) + i * 77) / 900;
-        GfxColor c = blend565(RGB(255, 176, 48), bg, 256 - p, 256);
-        for (int x = sx; x < sx + 2; x++) if (x >= 0 && x < FLAME_W && row[x] == bg) row[x] = c;
+        u32 life = 1300u + (u32)i * 170u, t = ms + (u32)i * 611u;
+        int p = (int)(t % life * 256u / life);                  /* 0..255 of its way */
+        int r = p < 110 ? 2 : 1, dy = y - (BASE - 70 - i * 5 - p * (80 - i * 5) / 256);
+        if (dy < -r || dy > r) continue;
+        int side = (int)((t / life * 53u + (u32)i * 29u) % 84u) - 42;
+        int x = FLAME_W / 2 + side + GfxSinQ12((int)(ms / 5u % 360u) + i * 77) / 1024;
+        int in = r > 1 && (dy == r || dy == -r) ? r - 1 : r;
+        run(row, (x - in) * 16, (x + in + 1) * 16,
+            blend565(i & 1 ? RGB(255, 190, 32) : RGB(255, 120, 16), bg, 256 - p, 256));
     }
 }
 
+/* grown: 0 (nothing) to 256 (full size). */
 static void flame(GfxFb *fb, u32 ms, int grown, GfxColor bg)
 {
-    static u8 heat[2][GW];
     static GfxColor row[FLAME_W];
-    static const u8 GRAIN[2][2] = { { 0, 4 }, { 6, 2 } };       /* hides the steps between colours */
-    heat_row(heat[0], 0, ms, grown);
-    for (int gy = 0; gy < GH - 1; gy++) {
-        const u8 *a = heat[gy & 1], *b = heat[(gy + 1) & 1];
-        heat_row(heat[(gy + 1) & 1], gy + 1, ms, grown);
-        for (int half = 0; half < 2; half++) {
-            int y = gy * 2 + half;
-            for (int gx = 0; gx < GW - 1; gx++) {
-                int l = half ? (a[gx] + b[gx]) / 2 : a[gx];
-                int r = half ? (a[gx + 1] + b[gx + 1]) / 2 : a[gx + 1];
-                int m = (l + r) / 2;
-                if (l > 8) l += GRAIN[half][0];
-                if (m > 8) m += GRAIN[half][1];
-                row[gx * 2]     = s_color[l > 255 ? 255 : l];
-                row[gx * 2 + 1] = s_color[m > 255 ? 255 : m];
-            }
-            if (grown > 200) sparks(row, y, ms, bg);
-            GfxBlitImage(fb, FLAME_X, FLAME_Y + y, FLAME_W, 1, row);   /* whole rows: no flicker */
+    int tall[LAYERS][TONGUES], turn[LAYERS][TONGUES];           /* the same for every row */
+    for (int l = 0; l < LAYERS; l++)
+        for (int k = 0; k < TONGUES; k++) {
+            const Tongue *t = &LAYER[l].t[k];
+            int breath = GfxSinQ12((int)(ms * (u32)(t->speed * 2 + 37) / 1000u % 360u) + t->phase);
+            tall[l][k] = t->tall * (4096 + breath / 16) / 4096 * grown / 256;
+            turn[l][k] = (int)(ms * (u32)t->speed / 1000u % 360u) + t->phase;
         }
+
+    for (int y = 0; y < FLAME_H; y++) {
+        for (int x = 0; x < FLAME_W; x++) row[x] = bg;
+        if (grown > 200) sparks(row, y, ms, bg);
+        int up = BASE - y;                                      /* rows above the foot */
+        int bowl = FLAME_W * 8;
+        if (up < BOWL) {
+            int d = (BOWL - up) * 9 / BOWL;                     /* SHAPE starts with a quarter round */
+            int f = (BOWL - up) * 9 * 256 / BOWL - d * 256;
+            bowl = d < 9 ? ((SHAPE[9 - d] * (256 - f) + SHAPE[8 - d] * f) >> 8) * 58 * 16 / 255 : 0;
+        }
+        for (int l = 0; up >= 0 && l < LAYERS; l++) {
+            if (up >= tall[l][0] && up >= tall[l][1] && up >= tall[l][2]) continue;
+            int m = up * 256 / LAYER[l].t[0].tall;
+            GfxColor c = blend565(LAYER[l].tip, LAYER[l].foot, m > 256 ? 256 : m, 256);
+            for (int k = 0; k < TONGUES; k++) {
+                const Tongue *t = &LAYER[l].t[k];
+                if (tall[l][k] < 8 || up >= tall[l][k]) continue;
+                int h = up * 32 * 256 / tall[l][k], i = h >> 8, f = h & 255;
+                int w = (SHAPE[i] * (256 - f) + SHAPE[i + 1] * f) >> 8;
+                int half = w * t->half * 16 / 255 * (128 + grown / 2) / 256;
+                /* the tip swings most, and a wave runs up the flame */
+                int lean = GfxSinQ12(turn[l][k] - up * 3 / 2) * t->sway / 256 * i / 32 * i / 32;
+                int x0 = t->x * 16 + lean - half, x1 = t->x * 16 + lean + half;
+                if (x0 < -bowl) x0 = -bowl;
+                if (x1 > bowl)  x1 = bowl;
+                run(row, FLAME_W * 8 + x0, FLAME_W * 8 + x1, c);
+            }
+        }
+        GfxBlitImage(fb, FLAME_X, FLAME_Y + y, FLAME_W, 1, row);
     }
 }
 
 static u32 s_start_ms, s_frame_ms;
 
-void party_start(void) { s_start_ms = fr_millis(); make_noise(); }
+void party_start(void) { s_start_ms = fr_millis(); }
 
 int party_tick(u32 now)
 {
@@ -169,7 +139,6 @@ void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     char t[32]; int n;
 
     if (full) {
-        make_colors(bg);
         GfxDrawText(fb, sf, TEXT_X, 22, "GOAL REACHED", ink);
         n = u2s(t, stats_streak());
         for (const char *p = " day streak"; *p; ) t[n++] = *p++;

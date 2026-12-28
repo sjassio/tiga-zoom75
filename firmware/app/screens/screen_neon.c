@@ -203,6 +203,7 @@ enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_EXTRA };
 /* PAGE_*. The Mac reads it before it loads a new version and sets it again after
  * that (tools/restore.py), so any number can turn up here. */
 volatile u8 g_page __attribute__((used));
+static u8  s_page_seen;       /* the page we went to ourselves; differs = set from the Mac */
 static u32 s_page_ms;         /* when the page was last changed */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
@@ -232,12 +233,13 @@ void neon_extra_held(u8 code)
     const ExtraPage *p = extra();
     if (p && p->held) p->held(code);
 }
+static u8 s_saver;               /* the screensaver covers the page */
 void neon_extra_enter(void)
 {
+    if (s_saver) return;             /* this key only wakes the page */
     const ExtraPage *p = extra();
     if (p && p->enter) p->enter();
 }
-static u8 s_saver;               /* the screensaver covers the page */
 
 /* ---- easter egg ---------------------------------------------------------
  * Hidden screen: Up Up Down Down Left Right Left Right on the arrow keys
@@ -269,6 +271,7 @@ void neon_page_step(int dir)
     do {
         g_page = (u8)((g_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
     } while (page_hidden(g_page));
+    s_page_seen = g_page;
     s_set_active = 0;
     g_type_flash = 0;
     s_page_ms = fr_millis();
@@ -434,7 +437,7 @@ int neon_focus_poll(void)
 {
     if (s_focus != FOCUS_RUN || focus_left_ms() != 0u) return 0;
     s_focus = FOCUS_DONE;
-    g_page = PAGE_FOCUS;
+    g_page = s_page_seen = PAGE_FOCUS;
     s_set_active = 0;
     s_egg = 0;                           /* it would hide the alert */
     g_type_flash = 0;
@@ -1303,8 +1306,12 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
 static int neon_tick(void *data)
 {
     NeonState *s = (NeonState *)data;
-    if (g_page >= PAGE_COUNT || page_hidden(g_page)) {      /* set from the Mac */
-        g_page = PAGE_CLOCK;
+    if (g_page >= PAGE_COUNT || page_hidden(g_page)) g_page = PAGE_CLOCK;
+    if (g_page != s_page_seen) {         /* set from the Mac: open it as Fn+PgUp would */
+        s_page_seen = g_page;
+        s_set_active = s_picking = 0;
+        g_type_flash = 0;
+        s_page_ms = fr_millis();
         neon_redraw();
         return 1;
     }

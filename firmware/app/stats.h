@@ -71,6 +71,7 @@ extern volatile stats_t g_stats;
 void stats_key(void);          /* one key press */
 void stats_tick(void);         /* once per loop: day rollover */
 u8   stats_take_record(void);  /* STATS_REC_* bits set since the last call */
+u8   stats_take_goal(void);    /* 1 once a day: the daily goal was reached */
 int  stats_hour_now(void);     /* current hour 0..23, -1 if the clock is not set */
 u32  stats_last60(void);       /* keys in the last 60 minutes */
 void stats_type_key(u32 t_ms); /* one typing key (see above), for the average WPM */

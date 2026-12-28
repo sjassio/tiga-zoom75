@@ -32,6 +32,8 @@ void neon_extra_enter(void);         /* Fn+Enter */
 u32  input_idle_ms(void);
 
 /* Hidden screen. */
+int  neon_party_active(void);        /* the daily goal is being celebrated */
+void neon_party_stop(void);
 int  neon_egg_active(void);
 void neon_egg_show(void);
 void neon_egg_hide(void);

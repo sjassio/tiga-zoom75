@@ -5,6 +5,7 @@
 volatile stats_t g_stats __attribute__((used)) = { .magic = STATS_MAGIC };
 
 static u8  s_record;            /* pending STATS_REC_* bits */
+static u8  s_goal_hit;          /* the goal was reached, not celebrated yet */
 static u32 s_hour_rec_ms;       /* last 60-minute record shown (fr_millis); 0 = never */
 
 /* Keys per minute for the last 60 minutes (a ring indexed by minute). Not
@@ -149,6 +150,7 @@ static void goal_check(void)
     if (g_stats.goal_day == d) return;           /* counted already */
     g_stats.streak = (u16)(streak_alive(d) && g_stats.streak < 0xFFFFu ? g_stats.streak + 1u : 1u);
     g_stats.goal_day = d;
+    s_goal_hit = 1;
 }
 
 void stats_goal_step(int dir)
@@ -203,6 +205,13 @@ void stats_key(void)
         }
         g_stats.best_day = g_stats.today;
     }
+}
+
+u8 stats_take_goal(void)
+{
+    u8 r = s_goal_hit && g_stats.today >= stats_goal();    /* not after midnight */
+    s_goal_hit = 0;
+    return r;
 }
 
 u8 stats_take_record(void)

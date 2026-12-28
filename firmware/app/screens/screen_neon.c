@@ -1025,6 +1025,19 @@ static void draw_record(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, G
                 s_rec_kind == STATS_REC_DAY ? "keys today" : "keys in 60 minutes", ink);
 }
 
+/* ---- daily goal reached --------------------------------------------------
+ * The flame (goal_party.c) waits for one of these pages, so it never covers a
+ * menu, the focus timer, the pet or a game. Esc, Fn+Enter or Fn+PgUp / PgDn
+ * put it out. */
+static u8 s_party;
+
+static int party_page(void)
+{
+    return s_page == PAGE_CLOCK || s_page == PAGE_STATS || extra() == &page_goal;
+}
+int  neon_party_active(void) { return s_party; }
+void neon_party_stop(void)   { s_party = 0; g_type_flash = 0; neon_redraw(); }
+
 /* ---- "load a new screen?" -------------------------------------------------
  * Covers every page while the question is open (load_guard.c). */
 static void draw_load_question(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, GfxColor bg)
@@ -1082,6 +1095,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     /* The extra pages and the screensaver only paint what changed, unless
      * something else was on the screen since they last drew. */
     static u8 s_live_page;               /* what drew last; 0 = one of ours */
+    enum { LIVE_PARTY = 0xFEu, LIVE_SAVER = 0xFFu };
     static GfxColor s_live_ink, s_live_bg;
     u8 live_was = s_live_page;
     s_live_page = 0;
@@ -1099,6 +1113,20 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     if (s_rec_kind) {
         GfxFillTile(tile, bg);
         draw_record(fb, x0, y0, W, H, ink, bg);
+        return;
+    }
+
+    if (s_party) {
+        GfxClip saved = GfxFbPushClip(fb, (GfxBoundingBox){
+            PAGE_EDGE, PAGE_EDGE, LCD_W - 2 * PAGE_EDGE, LCD_H - 2 * PAGE_EDGE });
+        if (live_was != LIVE_PARTY || GfxIsScreenChangeFrame()) {
+            GfxFillTile(tile, bg);
+            party_draw(fb, ink, bg, 1);
+        } else {
+            party_draw(fb, ink, bg, 0);
+        }
+        s_live_page = LIVE_PARTY;
+        GfxFbPopClip(fb, saved);
         return;
     }
 
@@ -1125,7 +1153,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     }
     const ExtraPage *ep = extra();
     if (ep || s_saver) {
-        s_live_page = ep ? s_page : 0xFFu;
+        s_live_page = ep ? s_page : LIVE_SAVER;
         int full = live_was != s_live_page || GfxIsScreenChangeFrame()
                 || ink != s_live_ink || bg != s_live_bg;
         s_live_ink = ink; s_live_bg = bg;
@@ -1292,6 +1320,18 @@ static int neon_tick(void *data)
             return 1;
         }
         return 0;
+    }
+
+    if (!s_party && party_page() && stats_take_goal()) {
+        s_party = 1;
+        party_start();
+        neon_redraw();
+        return 1;
+    }
+    if (s_party) {
+        g_type_flash = 0;                    /* the count shows the typing goes on */
+        if (party_over(now) || !party_page()) { neon_party_stop(); return 1; }
+        return party_tick(now);
     }
 
     if (s_set_active && s_page == PAGE_SET && now - s_set_last_ms >= (s_picking ? PICK_IDLE_MS : SET_IDLE_MS)) {

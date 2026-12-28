@@ -2,7 +2,8 @@
 #include "stats.h"
 
 /* Daily goal: a ring that fills up to the number of keys you aim for, and the
- * number of days in a row it was reached (stats.c). The goal is your own daily average, or
+ * number of days in a row it was reached (stats.c). Past the goal it goes round once
+ * more in orange. The goal is your own daily average, or
  * the number chosen on the settings page. */
 
 #define RING_X  84
@@ -20,27 +21,50 @@ static int filled(int dx, int dy, int deg, int ex, int ey)
     return deg <= 180 ? dx >= 0 && past_end >= 0 : dx >= 0 || past_end >= 0;
 }
 
-/* pct of the way round in ink, the rest dim. was = the pct that is on the screen:
- * only the piece that differs is painted; < 0 = paint all of it. */
+/* A second lap, over the full ring, for what is past the goal. */
+#define LAP_COLOR 0xFBC2             /* orange, as the flame */
+
+/* How far round, for one percentage; lap = the first one is full. */
+typedef struct { int deg, ex, ey, lap; } Fill;
+static Fill fill_of(int pct)
+{
+    Fill f = { .lap = pct > 100 };
+    f.deg = (pct > 200 ? 100 : f.lap ? pct - 100 : pct) * 360 / 100;
+    f.ex = GfxSinQ12(f.deg);
+    f.ey = -GfxCosQ12(f.deg);
+    return f;
+}
+static int zone(const Fill *f, int dx, int dy)           /* 0 empty, 1 filled, 2 second lap */
+{
+    return f->lap + filled(dx, dy, f->deg, f->ex, f->ey);
+}
+
+/* was = the pct that is on the screen: only the piece that differs is painted;
+ * < 0 = paint all of it. */
 static void ring(GfxFb *fb, int was, int pct, GfxColor ink, GfxColor dim, GfxColor bg)
 {
-    int deg = pct * 360 / 100, old = was * 360 / 100;
-    int ex = GfxSinQ12(deg), ey = -GfxCosQ12(deg);
-    int ox = was < 0 ? 0 : GfxSinQ12(old), oy = was < 0 ? 0 : -GfxCosQ12(old);
+    const Fill now = fill_of(pct), old = fill_of(was < 0 ? 0 : was);
+    const GfxColor color[3] = { dim, ink, LAP_COLOR };
     for (int dy = -RING_R; dy <= RING_R; dy++) {
         for (int dx = -RING_R; dx <= RING_R; dx++) {
             int d2 = dx * dx + dy * dy;
             if (d2 >= RING_R * RING_R || d2 <= (RING_IN - 1) * (RING_IN - 1)) continue;
-            int in = filled(dx, dy, deg, ex, ey);
-            if (was >= 0 && in == filled(dx, dy, old, ox, oy)) continue;
+            int in = zone(&now, dx, dy);
+            if (was >= 0 && in == zone(&old, dx, dy)) continue;
             /* soften both edges: distance to the edge in quarters of a pixel */
             int q = 4, a = (RING_R * RING_R - d2) * 2 / RING_R;
             int b = (d2 - (RING_IN - 1) * (RING_IN - 1)) * 2 / RING_IN;
             if (a < q) q = a;
             if (b < q) q = b;
-            GfxPixel(fb, RING_X + dx, RING_Y + dy, blend565(in ? ink : dim, bg, q, 4));
+            GfxPixel(fb, RING_X + dx, RING_Y + dy, blend565(color[in], bg, q, 4));
         }
     }
+}
+
+u32 goal_pct(u32 keys)
+{
+    u32 pct = keys / (stats_goal() / 100u);
+    return pct > 999u ? 999u : pct;
 }
 
 /* Fn+Enter lets the arrows change the target, until Space, Esc, a letter, 20
@@ -131,7 +155,7 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     const GfxFont *sf = &font_montserrat_14, *mf = &font_montserrat_24;
     GfxColor dim = blend565(ink, bg, 1, 2), track = blend565(ink, bg, 1, 5);
     u32 goal = stats_goal(), today = g_stats.today, streak = stats_streak();
-    int pct = today >= goal ? 100 : (int)(today / (goal / 100u));
+    int pct = (int)goal_pct(today);
 
     if (!full && !s_edit && !s_was_edit && goal == s_goal && streak == s_streak) {
         if (today != s_today) {

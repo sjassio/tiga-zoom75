@@ -258,6 +258,7 @@ static void pick_arrow(u8 code)
 /* A held arrow keeps moving in the colour picker. */
 #define PICK_HOLD_MS   400u
 #define PICK_REPEAT_MS 60u
+#define LIST_REPEAT_MS 130u          /* rows and the goal: slow enough to stop in time */
 
 static void handle_input(void)
 {
@@ -296,11 +297,13 @@ static void handle_input(void)
             last_hid    = ev.code;
             last_hid_ms = ev.time_ms;
             if (!fresh) {
-                if (top == &s_neon_scr && neon_picking()
+                if (top == &s_neon_scr && !guard_asking() && !neon_egg_active()
                     && ev.time_ms - press_ms >= PICK_HOLD_MS
-                    && ev.time_ms - repeat_ms >= PICK_REPEAT_MS) {
+                    && ev.time_ms - repeat_ms >= (neon_picking() ? PICK_REPEAT_MS : LIST_REPEAT_MS)) {
                     repeat_ms = ev.time_ms;
-                    pick_arrow(ev.code);
+                    if (neon_picking())              pick_arrow(ev.code);
+                    else if (neon_settings_active()) neon_settings_held(ev.code);
+                    else                             neon_extra_held(ev.code);
                 }
                 continue;
             }
@@ -333,7 +336,9 @@ static void handle_input(void)
                 GfxMarkDirty(s_text_widget);
             }
             if (top == &s_neon_scr && neon_picking()) {
-                if (ev.code == 0x29) neon_pick_back();              /* Esc */
+                if (ev.code == HID_ESC) neon_pick_back();
+                else if (hid_is_ok(ev.code)) neon_settings_press();
+                else if (hid_is_text(ev.code)) neon_settings_close();
                 else pick_arrow(ev.code);
                 continue;
             }
@@ -352,24 +357,26 @@ static void handle_input(void)
                 if (egg_pos == 8) { egg_pos = 0; neon_egg_show(); continue; }
             }
             /* Keys a page uses itself are never echoed. Everything else is
-             * echoed on the clock page (Type Screen "Clock only") or on every
-             * page ("All pages"). */
+             * echoed on the clock page (Show keys "On clock") or on every
+             * page ("Everywhere"). */
             if (top == &s_neon_scr && neon_on_focus_page()) {
-                if (ev.code == 0x29) { neon_focus_reset();     continue; } /* Esc */
-                if (ev.code == 0x50) { neon_focus_adjust(-1);  continue; } /* Left */
-                if (ev.code == 0x4F) { neon_focus_adjust(+1);  continue; } /* Right */
+                if (ev.code == HID_ESC) { neon_focus_reset(); continue; }
+                if (ev.code == HID_LEFT  || ev.code == HID_DOWN) { neon_focus_adjust(-1); continue; }
+                if (ev.code == HID_RIGHT || ev.code == HID_UP)   { neon_focus_adjust(+1); continue; }
             }
             if (top == &s_neon_scr && neon_settings_active()) {
-                /* the open list: arrows move and change, Esc closes */
-                if (ev.code == 0x52) neon_settings_move(-1);        /* Up */
-                else if (ev.code == 0x51) neon_settings_move(+1);   /* Down */
-                else if (ev.code == 0x50) neon_settings_change(-1); /* Left */
-                else if (ev.code == 0x4F) neon_settings_change(+1); /* Right */
-                else if (ev.code == 0x29) neon_settings_leave();    /* Esc */
+                /* the open list: the same keys as in the picker */
+                if (ev.code == HID_UP)         neon_settings_move(-1);
+                else if (ev.code == HID_DOWN)  neon_settings_move(+1);
+                else if (ev.code == HID_LEFT)  neon_settings_change(-1);
+                else if (ev.code == HID_RIGHT) neon_settings_change(+1);
+                else if (hid_is_ok(ev.code))   neon_settings_press();
+                else if (ev.code == HID_ESC)   neon_settings_leave();
+                else if (hid_is_text(ev.code)) neon_settings_close();
                 continue;
             }
             if (top == &s_neon_scr && neon_on_settings_page()
-                && (ev.code == 0x51 || ev.code == 0x4F)) {          /* Down / Right */
+                && (ev.code == HID_DOWN || ev.code == HID_RIGHT)) {
                 neon_settings_enter();
                 continue;
             }
@@ -402,8 +409,8 @@ static void handle_input(void)
         /* The clock screen's pages: clock, focus, settings, stats, extras.
          * Fn+PgUp goes to the next page and Fn+PgDn to the previous one. On the
          * settings page Fn+Enter steps into the list; from then on Fn+PgUp
-         * moves the selection down and Fn+PgDn up, Fn+Enter changes the
-         * selected row and "Done" (or Esc) steps back out. */
+         * moves the selection down and Fn+PgDn up, Fn+Enter works
+         * as Space: open or change the row, and "Done" steps back out. */
         if (top == &s_neon_scr) {
             if (neon_picking()) {            /* Fn keys step through the colours */
                 if (lcd_code == KBD_LCD_UP)         neon_pick_step(+1);

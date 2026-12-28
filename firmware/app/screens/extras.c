@@ -7,6 +7,8 @@ const ExtraPage *const EXTRA_PAGES[] = {
     &page_combo,      /* page_combo.c  combo counter */
     &page_game,       /* page_game.c   dino jump */
 };
+_Static_assert(sizeof EXTRA_PAGES / sizeof EXTRA_PAGES[0] <= 8 - PAGE_BIT_EXTRA,
+               "g_pages_off has no bit left for this page");
 const int EXTRA_COUNT = (int)(sizeof EXTRA_PAGES / sizeof EXTRA_PAGES[0]);
 
 void extras_typed(u32 t_ms)

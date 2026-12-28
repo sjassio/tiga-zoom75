@@ -61,6 +61,8 @@ the Mac app and the installer.
 | **Combo**: how long can you keep typing? | **Dino jump**, a game with one button |
 | ![Screensaver](docs/screens/saver-walk.png) | ![Screensaver](docs/screens/saver-slide.png) |
 | **Screensaver**: a penguin walks in... | ...and slides off again |
+| ![Screensaver: mountain](docs/screens/saver-mountain.png) | ![Screensaver: sea](docs/screens/saver-floe.png) |
+| It also climbs a mountain... | ...and goes for a swim |
 
 These are rendered on a Mac from the firmware's own drawing code, with sample
 numbers; on the keyboard they look the same.
@@ -69,6 +71,7 @@ numbers; on the keyboard they look the same.
 
 - [Screenshots](#screenshots)
 - [What you get](#what-you-get)
+- [Try it without a keyboard](#try-it-without-a-keyboard)
 - [Install (first time)](#install-first-time)
 - [Using it](#using-it)
   - [The pages](#the-pages)
@@ -94,14 +97,14 @@ numbers; on the keyboard they look the same.
   2.4 GHz or USB cable). The time is set from your Mac on every load, and the app keeps it
   right in between.
 - **Typing echo**: every key you press appears full screen for a moment and
-  fades out (or just disappears, with Fade Effect off). The same key twice in a
+  fades out (or just disappears, with **Key fade** on None). The same key twice in a
   row blinks in between. Letters show in capitals; symbol keys show both their legends
   (for example `, <`); special keys show a short label such as `SPACE`,
   `ENTER`, `BACK` or `F5`.
 - **Five keyboard layouts**, so the echo matches what is printed on your keys:
   QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE and AZERTY FR, including accented
   characters such as `é è ç à ù ü ö ä ß`. Show it on the clock page only, on
-  all pages, or switch it off (**Type Screen** in the settings).
+  all pages, or switch it off (**Show keys** in the settings).
 - **Focus timer**: its own page. Choose the length with ← and →, start, pause
   and resume with Fn+Enter, stop with Esc. The clock page shows the minutes
   left; when the time is up the screen wakes and says it is time for a break.
@@ -114,28 +117,53 @@ numbers; on the keyboard they look the same.
   page). Only the number of key presses is counted, never which keys.
 - **Daily goal**: a ring that fills up to your goal, and how many days in a row you
   reached it. The goal is your own average over the last 7 days you typed (days
-  under 500 keys are left out; 5.000 until there is one), or a number you choose in
-  the settings.
+  under 500 keys are left out; 5.000 until there is one), or a number you choose:
+  press Fn+Enter on this page and use the arrows (hold one to go faster), or change
+  it in the settings.
   A Saturday or Sunday without typing does not break the streak.
 - **Typing pet**: a dog, cat, penguin or Maltese (choose in the settings) that
-  runs while you type, faster when you type faster,
+  runs while you type, faster when you type faster (the dogs walk, trot from
+  about 22 WPM, canter from 50 and gallop from 78, and take a moment to get there),
   sits down when you stop, falls asleep after 20 seconds and jumps when you
   beat a record. The time stays on top.
-- **Combo**: every typing key adds one, a pause of 3 seconds ends it. The count
+- **Combo**: every typing key adds one, a pause of 2 seconds ends it. The count
   fills the screen, with light rays that get brighter as it grows, and a big moment
   at 25, 50, 100 and every 100 after that.
-- **Dino jump**: an endless run through the desert that gets faster and faster.
+- **Dino jump**: an endless run through the desert that never stops getting faster.
   Jump over the cacti. From 250 points on there are flying reptiles too: jump over
-  the low ones and run under the high ones. Day and night change places every 500 points. Fn+Enter starts it and jumps; no other key is
-  used, so playing does not type on your computer.
+  the low ones and run under the high ones. Day and night change places every 500 points. Space starts it and
+  jumps. The keyboard sends that Space to your computer as well, so click somewhere
+  harmless first, or use Fn+Enter, which types nothing.
 - **Screensaver**: after a minute without typing the clock makes way for a
-  penguin, until the next key or until the
-  screen goes to sleep. It does not start while a focus timer is on.
-- **Settings page** on the keyboard itself: colours, time format, layout, fade
-  effect and screen sleep.
+  penguin, until the next key or until the screen goes to sleep. Six short scenes
+  take turns: a walk, a patch of ice, a mountain, a family outing, fishing, and a
+  ride on a floe. It does not start while a focus timer is on.
+- **Settings page** on the keyboard itself: colours, clock, keyboard layout, pages,
+  daily goal, screen off and more.
 - **Screen on/off** with Fn+Del, like the original firmware.
 - The screen switches itself off after 5 minutes without typing (adjustable);
   any key wakes it.
+
+## Try it without a keyboard
+
+![The emulator](docs/emulator.png)
+
+Open [`emulator/tiga-emulator.html`](emulator/tiga-emulator.html) in a browser (in a
+copy of this repository: `open emulator/tiga-emulator.html`). There is nothing to
+install, and nothing is sent to a keyboard. It is the real screen firmware, compiled
+for the browser, with the page playing the keyboard.
+
+- **Type** on your own keyboard, or click the keys on the page.
+- **Fn keys**: on a MacBook, fn+↑ is Fn+PgUp, fn+↓ is Fn+PgDn, fn+Return is Fn+Enter
+  and fn+Backspace is Fn+Del. There are buttons for them too.
+- **Time** can run 10 or 60 times faster, or jump an hour or a day, to see a focus
+  timer end, the screensaver start or a streak grow.
+- **Type for me** types by itself; **Fill with sample stats** makes up a week of typing.
+- Connection, battery, Caps Lock and the question before a load can be tried as well.
+
+Settings and stats are kept in that browser only. How smooth the real display is cannot
+be seen here, because the browser is much faster. Bluetooth, the installer and the Mac
+app are not part of it.
 
 ## Install (first time)
 
@@ -190,8 +218,11 @@ Press **Fn+PgUp** for the next page and **Fn+PgDn** for the previous one:
 **Clock** → **Focus** → **Settings** → **Stats** → **Daily goal** → **Pet** →
 **Combo** → **Dino jump** → back to **Clock**
 
+Pages you do not use can be switched off with **Pages** in the
+[settings](#settings-on-the-keyboard).
+
 Typing shows the big key echo on the clock page, or also on the focus, settings
-and stats pages if you set **Type Screen** to **All pages**. Keys a page uses itself (such as Esc and the
+and stats pages if you set **Show keys** to **Everywhere**. Keys a page uses itself (such as Esc and the
 arrows on the focus page) are never echoed.
 
 ### Keys at a glance
@@ -199,21 +230,29 @@ arrows on the focus page) are never echoed.
 | Keys | What it does |
 |---|---|
 | **Fn+PgUp** / **Fn+PgDn** | Next / previous page |
+| **Fn+Enter** | Start what the page is for: open the settings, start or pause the timer, change the daily goal, play |
 | **←** / **→** on the focus page | Choose the timer length (while it is not running) |
-| **Fn+Enter** on the focus page | Start, pause, resume; dismiss "Time for a break" |
 | **Esc** on the focus page | Stop and reset the timer |
-| **Fn+Enter** on the Dino jump page | Start, jump |
-| **Fn+Enter** | On the settings page: open the list. In the list: change the selected setting |
-| **Fn+PgUp** / **Fn+PgDn** in the list | Move the selection down / up |
-| **↓** or **→** on the settings page | Open the list |
-| **↑** / **↓** in the list | Move the selection |
-| **←** / **→** in the list | Previous / next choice for the selected row |
-| **Fn+Enter** on **Text** or **Background** | Open the [colour picker](#your-own-colours) |
-| **Esc** in the list | Close the list (it also closes by itself after 20 seconds) |
-| **Done** row + **Fn+Enter** | Leave the list |
+| **Space** on the Dino jump page | Start, jump (Fn+Enter works too) |
+| Any key | Wake the screen after it went to sleep by itself |
+
+In every menu the same keys do the same thing, and the line at the bottom of the
+screen says which ones work:
+
+| Keys in a menu | What it does |
+|---|---|
+| **↑** / **↓** | Choose a row (or Fn+PgUp / Fn+PgDn) |
+| **←** / **→** | Change it |
+| **Space** | Open it, or OK (Enter and Fn+Enter do the same) |
+| **Esc** | One step back |
+
+A menu closes by itself after 20 seconds, or as soon as you type a letter. Space
+and the arrows only work on the screen while a menu is open, so typing never changes a setting.
+
+| Keys for the screen itself | What it does |
+|---|---|
 | **Fn+Del** | Switch the screen off / on |
 | **Fn+Del** | Dismiss a finished timer that woke a screen you had switched off with Fn+Del (the screen then says so) |
-| Any key | Wake the screen after it went to sleep by itself |
 
 A note on Fn+Del: the keyboard keeps track of whether the screen is on or off,
 and while it thinks the screen is off it does not send your key presses to the
@@ -226,25 +265,24 @@ screen back on properly.
 ### Settings on the keyboard
 
 Go to the **Settings** page (Fn+PgUp twice from the clock) and press
-**Fn+Enter** (or press ↓). Move with ↑ / ↓ (or Fn+PgUp / Fn+PgDn) and change
-the selected row with ← / → (or Fn+Enter for the next choice):
+**Fn+Enter** (or ↓). Choose a row with ↑ / ↓ and change it with ← / →:
 
 | Setting | Choices |
 |---|---|
-| **Text** | White, Cyan, Green, Orange, Violet, Red with ← / →; Fn+Enter for any colour |
-| **Background** | Dark, Black, Slate, Navy, Forest, Plum with ← / →; Fn+Enter for any colour |
-| **Time** | 24-hour, 12-hour |
-| **Layout** | QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE, AZERTY FR |
-| **Type Screen** | Clock only, All pages, Off (show each key big) |
-| **Fade Effect** | Short, Normal, Long (how long a key stays on screen), Off (it disappears without fading) |
-| **Sleep** | Off, 1, 2, 5 or 10 minutes without typing |
-| **Avg WPM** | 1 hour, 24 hours (the window of the average WPM on the stats page) |
-| **Daily Goal** | Average (of your past days), or 1.000 to 30.000 keys |
+| **Text colour** | White, Cyan, Green, Orange, Violet, Red; Space for any colour |
+| **Background** | Dark, Black, Slate, Navy, Forest, Plum; Space for any colour |
+| **Clock** | 24-hour, 12-hour |
+| **Keyboard** | What is printed on your keys: QWERTY US, QWERTY UK, QWERTZ DE, AZERTY BE, AZERTY FR |
+| **Show keys** | Show each key you press big: On clock, Everywhere, Never |
+| **Key fade** | How it disappears: Fast, Normal, Slow, None |
+| **WPM average** | Last hour, Last 24 h (on the stats page) |
+| **Pages** | Space opens a list to switch each page on or off. The clock and the settings always stay |
+| **Daily goal** | Auto (the average of your past days), or 1.000 to 30.000 keys |
 | **Pet** | Dog, Cat, Penguin, Maltese |
 | **Screensaver** | Penguin, Off |
+| **Screen off** | Never, or after 1, 2, 5 or 10 minutes without typing |
 
-Press **Esc**, or choose **Done** and press Fn+Enter, to close the list. The list
-also closes by itself after 20 seconds without a key. Changes apply at once.
+Changes apply at once. Close the list with **Esc**, or with Space on **Done**.
 
 #### Your own colours
 
@@ -252,18 +290,18 @@ also closes by itself after 20 seconds without a key. Changes apply at once.
 |---|---|
 | ![Colour picker: grid](docs/screens/colour-grid.png) | ![Colour picker: fine-tuning](docs/screens/colour-bars.png) |
 
-Press **Fn+Enter** on **Text** or **Background**:
+Press **Space** on **Text colour** or **Background**:
 
 1. **Grid**: move with the arrow keys (without Fn) through 78 colours, twelve
    hues plus greys from light to dark. Fn+PgUp / Fn+PgDn step down / up and carry
    on into the next column. The screen shows each one straight away.
-   **Fn+Enter** goes on to the bars, **Esc** cancels.
+   **Space** goes on to the bars, **Esc** cancels.
 2. **Bars**: fine-tune if you like. A large clock and a colour block at the top
    show what you are making, live. ↑ / ↓ pick **Colour**, **Strength** or
-   **Light**, ← / → change it (hold to keep going). **Fn+Enter** saves,
+   **Light**, ← / → change it (hold to keep going). **Space** saves,
    **Esc** goes back to the grid.
 
-If a grid colour is right as it is, press Fn+Enter twice. Nothing changes until
+If a grid colour is right as it is, press Space twice. Nothing changes until
 you save. Text and background that are too alike to read cannot be saved. The
 picker closes without saving after a minute without a key.
 
@@ -298,7 +336,7 @@ not typing:
   quick keys, such as a search, a password or a shortcut, are left out
   altogether. Once a burst passes 15 seconds, all of it counts.
 - One word is 5 keys, as usual for WPM. The average is computed over the last
-  60 minutes or the last 24 hours (choose with **Avg WPM** in the settings),
+  60 minutes or the last 24 hours (choose with **WPM average** in the settings),
   and shows `--` until there is at least 30 seconds of typing in that window.
 
 The 24-hour figures are part of the typing stats, so the Mac app saves and
@@ -440,6 +478,7 @@ itself needs nothing: switch it off and on.
 firmware/   the screen firmware (C, based on meletricks)
 tools/      Python tools: live settings, stats backup, glyph generators
 app/        the Tiga Display menu bar app (Swift)
+emulator/   the screen in a browser, without a keyboard
 prebuilt/   the firmware the installer loads (meletricks.elf is the Zoom75 TIGA's)
 install.sh  the installer
 ```
@@ -454,6 +493,10 @@ arm-none-eabi-objcopy --strip-debug build/zoom75tiga/meletricks.elf ../prebuilt/
 arm-none-eabi-objcopy --strip-debug build/zoomtkldyna/meletricks.elf ../prebuilt/meletricks-zoomtkldyna.elf
 arm-none-eabi-objcopy --strip-debug build/zoomtkldyna2/meletricks.elf ../prebuilt/meletricks-zoomtkldyna2.elf
 ```
+
+After a firmware change, also run `emulator/build.sh` (needs clang and wasm-ld), which
+puts the new firmware in `emulator/tiga-emulator.html`. The page around it is
+`emulator/page.html`; `emulator/shim.c` stands in for the display's chip.
 
 The custom screen is `firmware/app/screens/screen_neon.c`. The big typing
 glyphs are pre-rendered on the Mac (the display is far too slow to scale fonts)

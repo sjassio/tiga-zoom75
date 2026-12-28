@@ -51,17 +51,18 @@ typedef struct {
     /* added for the extra pages; 0 = no data */
     u32 goal_day;        /* day (since 1970) the daily goal was last reached */
     u16 goal;            /* keys per day to aim for; 0 = your average */
-    u16 streak;          /* days in a row up to goal_day */
+    u16 streak;          /* days the goal was reached without a miss in between */
     u16 combo_best;
     u16 game_best;
     u16 days[STATS_DAYS];/* keys on the last days with typing, newest first */
-    u16 _pad2;
+    u16 streak_rule;     /* 1 = streak follows the rule at stats_streak(); 0 = from an older build */
 } stats_t;
 
 extern volatile stats_t g_stats;
 
 #define STATS_GOAL_DEFAULT 5000u         /* until there is a day to average */
 #define STATS_DAY_MIN      500u          /* a day with fewer keys is a day off */
+#define STATS_STREAK_MIN   200u          /* fewer keys on a day never break the streak */
 #define STATS_GOAL_STEP    1000u
 #define STATS_GOAL_MAX     30000u
 
@@ -80,7 +81,8 @@ u32  stats_wpm_avg(int hours); /* average WPM over the last 1 or 24 hours of
 
 u32  stats_goal(void);         /* the daily goal, in keys */
 void stats_goal_step(int dir); /* one step up or down, round through "average" */
-u32  stats_streak(void);       /* days in a row the goal was reached; Saturday
-                                * and Sunday never break it */
+u32  stats_streak(void);       /* days the goal was reached. A day breaks it with
+                                * STATS_STREAK_MIN keys or more but not the goal;
+                                * a Saturday or Sunday never does */
 
 #endif

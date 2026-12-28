@@ -52,6 +52,36 @@ static s32 days_from_civil(int y, int m, int d)
     return era * 146097 + doe - 719468;
 }
 
+/* The day the counts belong to. */
+static u32 stats_day(void)
+{
+    return (u32)days_from_civil(g_stats.year, g_stats.month, g_stats.day);
+}
+
+static int is_weekend(u32 day) { return (day + 3u) % 7u >= 5u; }   /* day 0 was a Thursday */
+
+/* The day of the counts is over: did it break the streak? */
+static void streak_end_day(void)
+{
+    u32 d = stats_day();
+    if (g_stats.today >= STATS_STREAK_MIN && g_stats.today < stats_goal()
+        && g_stats.goal_day != d && !is_weekend(d))
+        g_stats.streak = 0;
+}
+
+/* Older builds left a broken streak standing and looked at the dates instead: it
+ * was over when a day from Monday to Friday had passed since goal_day. */
+static void streak_from_older_build(void)
+{
+    if (g_stats.streak_rule) return;
+    g_stats.streak_rule = 1;
+    if (!g_stats.year) return;
+    u32 d = stats_day(), g = g_stats.goal_day;
+    int alive = g != 0u && g <= d && d - g <= 3u;
+    for (u32 i = g + 1u; alive && i < d; i++) alive = is_weekend(i);
+    if (!alive) g_stats.streak = 0;
+}
+
 /* Bring the counters to today's date. Returns the current hour, or -1 when
  * the display's clock has not been set yet (then nothing is counted). */
 static int roll(void)
@@ -70,12 +100,15 @@ static int roll(void)
         g_stats.goal_day = 0;
         g_stats.goal = 0;
         g_stats.streak = 0;
+        g_stats.streak_rule = 1;
         g_stats.combo_best = 0;
         g_stats.game_best = 0;
         for (u32 i = 0; i < STATS_DAYS; i++) g_stats.days[i] = 0;
     }
+    streak_from_older_build();
     if (g_stats.year != rt.year || g_stats.month != rt.month || g_stats.day != rt.day) {
         u32 carried = 0;
+        if (g_stats.year) streak_end_day();
         if (g_stats.year && g_stats.today >= STATS_DAY_MIN) {
             for (u32 i = STATS_DAYS - 1u; i > 0u; i--) g_stats.days[i] = g_stats.days[i - 1u];
             g_stats.days[0] = (u16)(g_stats.today > 0xFFFFu ? 0xFFFFu : g_stats.today);
@@ -120,35 +153,17 @@ u32 stats_goal(void)
     return n ? (sum / n + 50u) / 100u * 100u : STATS_GOAL_DEFAULT;
 }
 
-static u32 today_number(void)
-{
-    return (u32)days_from_civil(g_stats.year, g_stats.month, g_stats.day);
-}
-
-/* Is the streak that ended on goal_day still alive on day d? Only if every day
- * in between was a Saturday or Sunday. (Day 0, 1970-01-01, was a Thursday.) */
-static int streak_alive(u32 d)
-{
-    u32 g = g_stats.goal_day;
-    if (g == 0u || g > d || d - g > 3u) return 0;
-    for (u32 i = g + 1u; i < d; i++) {
-        u32 wd = (i + 3u) % 7u;                  /* 0 = Monday */
-        if (wd < 5u) return 0;
-    }
-    return 1;
-}
-
 u32 stats_streak(void)
 {
-    return roll() >= 0 && streak_alive(today_number()) ? g_stats.streak : 0u;
+    return roll() >= 0 ? g_stats.streak : 0u;
 }
 
 static void goal_check(void)
 {
     if (g_stats.today < stats_goal()) return;
-    u32 d = today_number();
+    u32 d = stats_day();
     if (g_stats.goal_day == d) return;           /* counted already */
-    g_stats.streak = (u16)(streak_alive(d) && g_stats.streak < 0xFFFFu ? g_stats.streak + 1u : 1u);
+    g_stats.streak = (u16)(g_stats.streak < 0xFFFFu ? g_stats.streak + 1u : 0xFFFFu);
     g_stats.goal_day = d;
     s_goal_hit = 1;
 }

@@ -123,7 +123,8 @@ numbers; on the keyboard they look the same.
   under 500 keys are left out; 5.000 until there is one), or a number you choose:
   press Fn+Enter on this page and use the arrows (hold one to go faster), or change
   it in the settings.
-  A Saturday or Sunday without typing does not break the streak.
+  A day only breaks the streak when you press 200 keys or more and still miss the
+  goal. Days with fewer keys, and every Saturday and Sunday, never break it.
   Reach the goal and a flame takes the screen (on the clock, stats or daily goal
   page) and stays there until you press Esc. The percentage goes on past 100, and
   the ring starts a second round in orange.

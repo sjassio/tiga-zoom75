@@ -1,9 +1,9 @@
 #include "extras.h"
 #include "gfx_shapes.h"
 
-/* Screensaver: after a minute without a key the clock page makes way for a
- * penguin. It has a few small adventures that take turns; any key brings the
- * clock back.
+/* Screensaver: after a minute without a key the clock page or the daily goal makes
+ * way for a penguin. It has a few small adventures that take turns; any key brings
+ * the page back.
  *
  * A scene is two functions: one that moves things (every FRAME_MS) and one that
  * paints what stands still. What moves is put in s_actor[], and only the

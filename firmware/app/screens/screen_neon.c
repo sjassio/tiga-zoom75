@@ -233,7 +233,7 @@ void neon_extra_enter(void)
     const ExtraPage *p = extra();
     if (p && p->enter) p->enter();
 }
-static u8 s_saver;               /* the screensaver covers the clock page */
+static u8 s_saver;               /* the screensaver covers the page */
 
 /* ---- easter egg ---------------------------------------------------------
  * Hidden screen: Up Up Down Down Left Right Left Right on the arrow keys
@@ -1047,6 +1047,12 @@ void neon_party_stop(void)
     neon_redraw();
 }
 
+/* The pages that make way for the screensaver. */
+static int saver_page(void)
+{
+    return s_page == PAGE_CLOCK || extra() == &page_goal;
+}
+
 /* ---- "load a new screen?" -------------------------------------------------
  * Covers every page while the question is open (load_guard.c). */
 static void draw_load_question(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, GfxColor bg)
@@ -1160,7 +1166,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         color_pick_draw(fb, x0, y0, W, H, t);
         return;
     }
-    const ExtraPage *ep = extra();
+    const ExtraPage *ep = s_saver && saver_page() ? (const ExtraPage *)0 : extra();
     if (ep || s_saver) {
         s_live_page = ep ? s_page : LIVE_SAVER;
         int full = live_was != s_live_page || GfxIsScreenChangeFrame()
@@ -1385,7 +1391,7 @@ static int neon_tick(void *data)
         return 0;
     }
     g_type_flash = 0;
-    if (s_page != PAGE_CLOCK) s_saver = 0;
+    if (!saver_page()) s_saver = 0;
 
     if (neon_picking()) {                    /* keep the sample time right */
         static u8 s_pick_min = 0xFFu;
@@ -1394,10 +1400,10 @@ static int neon_tick(void *data)
         return 0;
     }
     if (s_page == PAGE_SET) return 0;
-    if (extra()) return extra()->tick(now);
 
-    /* Screensaver: only over an idle clock, never over a focus timer. */
-    u8 idle = s_page == PAGE_CLOCK && g_saver < SAVER_OFF && s_focus == FOCUS_IDLE
+    /* Screensaver: only over an idle clock or daily goal, never while a focus timer
+     * is on. */
+    u8 idle = saver_page() && g_saver < SAVER_OFF && s_focus == FOCUS_IDLE
            && input_idle_ms() >= SAVER_IDLE_MS;
     if (idle != s_saver) {
         s_saver = idle;
@@ -1406,6 +1412,7 @@ static int neon_tick(void *data)
         return 1;
     }
     if (s_saver) return saver_tick();
+    if (extra()) return extra()->tick(now);
 
     static u8 s_badges = 0xFFu;
     u8 bs = badge_state();

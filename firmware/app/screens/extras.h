@@ -33,7 +33,7 @@ void extras_typed(u32 t_ms);
 /* The pages */
 extern const ExtraPage page_goal, page_pet, page_combo, page_game;
 
-/* Screensaver (saver.c): drawn over the clock page when nobody types. */
+/* Screensaver (saver.c): drawn over the clock page or the daily goal when nobody types. */
 extern volatile u8 g_saver;                 /* SAVER_*; host-pokeable */
 enum { SAVER_PENGUIN, SAVER_OFF, SAVER_COUNT };
 #define SAVER_IDLE_MS 60000u

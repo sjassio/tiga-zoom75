@@ -143,9 +143,9 @@ numbers; on the keyboard they look the same.
   the low ones and run under the high ones. Day and night change places every 500 points. Space starts it and
   jumps. The keyboard sends that Space to your computer as well, so click somewhere
   harmless first, or use Fn+Enter, which types nothing.
-- **Screensaver**: after a minute without typing the clock makes way for a
-  penguin, until the next key or until the screen goes to sleep. Six short scenes
-  take turns: a walk, a patch of ice, a mountain, a family outing, fishing, and a
+- **Screensaver**: after a minute without typing the clock or the daily goal page
+  makes way for a penguin, until the next key or until the screen goes to sleep. Six
+  short scenes take turns: a walk, a patch of ice, a mountain, a family outing, fishing, and a
   ride on a floe. It does not start while a focus timer is on.
 - **Settings page** on the keyboard itself: colours, clock, keyboard layout, pages,
   daily goal, screen off and more.

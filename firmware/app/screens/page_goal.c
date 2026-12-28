@@ -10,21 +10,29 @@
 #define RING_R  60           /* outer radius */
 #define RING_IN 49           /* inner radius */
 
-/* Clockwise from the top, pct of the way round in ink, the rest dim. */
-static void ring(GfxFb *fb, u32 pct, GfxColor ink, GfxColor dim, GfxColor bg)
+/* Is this place in the ring in the filled part? Clockwise from the top; (ex, ey)
+ * is the direction of its end, at deg degrees. */
+static int filled(int dx, int dy, int deg, int ex, int ey)
 {
-    int deg = (int)(pct * 360u / 100u);
-    int ex = GfxSinQ12(deg), ey = -GfxCosQ12(deg);       /* end of the filled part */
+    if (deg >= 360) return 1;
+    if (deg <= 0) return 0;
+    int past_end = dx * ey - dy * ex;                    /* < 0: beyond the end, going round */
+    return deg <= 180 ? dx >= 0 && past_end >= 0 : dx >= 0 || past_end >= 0;
+}
+
+/* pct of the way round in ink, the rest dim. was = the pct that is on the screen:
+ * only the piece that differs is painted; < 0 = paint all of it. */
+static void ring(GfxFb *fb, int was, int pct, GfxColor ink, GfxColor dim, GfxColor bg)
+{
+    int deg = pct * 360 / 100, old = was * 360 / 100;
+    int ex = GfxSinQ12(deg), ey = -GfxCosQ12(deg);
+    int ox = was < 0 ? 0 : GfxSinQ12(old), oy = was < 0 ? 0 : -GfxCosQ12(old);
     for (int dy = -RING_R; dy <= RING_R; dy++) {
         for (int dx = -RING_R; dx <= RING_R; dx++) {
             int d2 = dx * dx + dy * dy;
             if (d2 >= RING_R * RING_R || d2 <= (RING_IN - 1) * (RING_IN - 1)) continue;
-            int past_end = dx * ey - dy * ex;            /* < 0: beyond the end, going round */
-            int in;
-            if (deg >= 360) in = 1;
-            else if (deg <= 180) in = deg > 0 && dx >= 0 && past_end >= 0;
-            else in = dx >= 0 || past_end >= 0;
-            if (deg > 0 && deg <= 180 && dx < 0) in = 0;
+            int in = filled(dx, dy, deg, ex, ey);
+            if (was >= 0 && in == filled(dx, dy, old, ox, oy)) continue;
             /* soften both edges: distance to the edge in quarters of a pixel */
             int q = 4, a = (RING_R * RING_R - d2) * 2 / RING_R;
             int b = (d2 - (RING_IN - 1) * (RING_IN - 1)) * 2 / RING_IN;
@@ -94,14 +102,51 @@ static void draw_edit(GfxFb *fb, int x, GfxColor ink, GfxColor bg, GfxColor dim)
     }
 }
 
+#define TEXT_X 172           /* the right half */
+#define COUNT_Y 46
+#define COUNT_H 28           /* up to the line below it */
+
+static void draw_pct(GfxFb *fb, u32 pct, GfxColor ink)
+{
+    const GfxFont *mf = &font_montserrat_24;
+    char t[8]; int n = u2s(t, pct);
+    t[n++] = '%'; t[n] = 0;
+    text_center(fb, mf, RING_X - RING_R, 2 * RING_R, RING_Y - mf->line_height / 2, t, ink);
+}
+
+static void draw_count(GfxFb *fb, u32 today, GfxColor ink)
+{
+    char t[16];
+    fmt_num(t, today);
+    GfxDrawText(fb, &font_montserrat_24, TEXT_X, COUNT_Y, t, ink);
+}
+
+/* Painting the whole page takes the display too long to do on every key, so a
+ * key repaints the count only, and the ring and the percentage when they change. */
 static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
-    (void)full;
+    static u32 s_goal, s_streak, s_today;
+    static int s_pct;
+    static u8  s_was_edit;
     const GfxFont *sf = &font_montserrat_14, *mf = &font_montserrat_24;
-    GfxColor dim = blend565(ink, bg, 1, 2);
-    u32 goal = stats_goal(), today = g_stats.today;
-    u32 pct = today >= goal ? 100u : today / (goal / 100u);
-    char t[32]; int n;
+    GfxColor dim = blend565(ink, bg, 1, 2), track = blend565(ink, bg, 1, 5);
+    u32 goal = stats_goal(), today = g_stats.today, streak = stats_streak();
+    int pct = today >= goal ? 100 : (int)(today / (goal / 100u));
+
+    if (!full && !s_edit && !s_was_edit && goal == s_goal && streak == s_streak) {
+        if (today != s_today) {
+            GfxFillRect(fb, TEXT_X, COUNT_Y, LCD_W - PAGE_SIDE - TEXT_X, COUNT_H, bg);
+            draw_count(fb, today, ink);
+        }
+        if (pct != s_pct) {
+            ring(fb, s_pct, pct, ink, track, bg);
+            GfxFillRect(fb, RING_X - 36, RING_Y - mf->line_height / 2, 72, mf->line_height, bg);
+            draw_pct(fb, (u32)pct, ink);
+        }
+        s_today = today; s_pct = pct;
+        return;
+    }
+    s_goal = goal; s_streak = streak; s_today = today; s_pct = pct; s_was_edit = s_edit;
 
     GfxFbClear(fb, bg);
     GfxDrawText(fb, sf, PAGE_SIDE, 6, "DAILY GOAL", ink);
@@ -109,27 +154,26 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     int hw = hint_width(hint);
     draw_hint(fb, LCD_W - PAGE_SIDE - hw, hw, 6, hint, dim);
 
-    ring(fb, pct, ink, blend565(ink, bg, 1, 5), bg);
-    n = u2s(t, pct); t[n++] = '%'; t[n] = 0;
-    text_center(fb, mf, RING_X - RING_R, 2 * RING_R, RING_Y - mf->line_height / 2, t, ink);
+    ring(fb, -1, pct, ink, track, bg);
+    draw_pct(fb, (u32)pct, ink);
 
-    const int x = 172;
-    if (s_edit) { draw_edit(fb, x, ink, bg, dim); return; }
-    fmt_num(t, today);
-    GfxDrawText(fb, mf, x, 46, t, ink);
+    if (s_edit) { draw_edit(fb, TEXT_X, ink, bg, dim); return; }
+    draw_count(fb, today, ink);
+    char t[32]; int n;
     t[0] = 'o'; t[1] = 'f'; t[2] = ' ';
     n = 3 + fmt_num(t + 3, goal);
     for (const char *p = " target"; *p; ) t[n++] = *p++;
     t[n] = 0;
-    GfxDrawText(fb, sf, x, 74, t, dim);
+    GfxDrawText(fb, sf, TEXT_X, 74, t, dim);
 
-    u32 streak = stats_streak();
     n = u2s(t, streak);
     for (const char *p = " day"; *p; ) t[n++] = *p++;
     t[n] = 0;
-    GfxDrawText(fb, mf, x, 104, t, ink);
-    GfxDrawText(fb, sf, x, 132, "streak", dim);
+    GfxDrawText(fb, mf, TEXT_X, 104, t, ink);
+    GfxDrawText(fb, sf, TEXT_X, 132, "streak", dim);
 }
+
+#define FRAME_MS 33u
 
 static int goal_tick(u32 now)
 {
@@ -137,7 +181,7 @@ static int goal_tick(u32 now)
     static u8 was;
     editing();                                       /* closes it when it is time */
     s_tick_ms = now;
-    if (!s_edit && !was && now - last_ms < 250u) return 0;   /* a burst of keys: one redraw */
+    if (!s_edit && !was && now - last_ms < FRAME_MS) return 0;
     u32 k = g_stats.today * 31u + stats_goal() * 7u + (g_stats.goal == 0u) + stats_streak() * 65537u;
     if (k == shown && s_edit == was) return 0;
     shown = k; was = s_edit; last_ms = now;

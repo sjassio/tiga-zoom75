@@ -76,12 +76,4 @@ void settings_register_secondary(GfxWidget *w, ColorApplyFn fn);
 void settings_register_bg    (GfxWidget *w, ColorApplyFn fn);
 void settings_register_screen(GfxScreen *s);
 
-typedef void (*FontApplyFn)(GfxWidget *w, const GfxFont *f);
-void settings_register_header_font  (GfxWidget *w, FontApplyFn fn);
-void settings_register_list_font    (GfxWidget *w, FontApplyFn fn);
-void settings_register_carousel_font(GfxWidget *w, FontApplyFn fn);
-void settings_apply_header_font  (const GfxFont *f);
-void settings_apply_list_font    (const GfxFont *f);
-void settings_apply_carousel_font(const GfxFont *f);
-
 #endif

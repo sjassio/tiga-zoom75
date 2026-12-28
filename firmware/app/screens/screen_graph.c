@@ -111,7 +111,7 @@ void build_graph(void)
         .autoscale    = 1,
         .show_legend  = 1,
         .LegendColor = secondary_color(),
-        .legend_font  = &font_fira_mono_14,
+        .legend_font  = &font_montserrat_14,
         .data_min     = 0,
         .data_max     = WPM_DEFAULT_SCALE,
         .data         = wpm_history,

@@ -195,7 +195,7 @@ The `make` build-everything target picks up new boards automatically.
 app/            user app: screens, app widgets, settings, WPM, text log
 src/            graphics library + reusable widgets
 include/        public headers for the gfx library
-fonts/          bitmap fonts (Lora, Fira Mono, Montserrat, …)
+fonts/          bitmap fonts (Montserrat)
 sdk/
     include/    SDK public headers (firmware.h, kbd_event.h, …)
     src/        SDK runtime (task dispatch, kbd UART hijack, …)

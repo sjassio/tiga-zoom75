@@ -74,7 +74,7 @@ static void streak_end_day(void)
 static void streak_from_older_build(void)
 {
     if (g_stats.streak_rule) return;
-    g_stats.streak_rule = 1;
+    g_stats.streak_rule = STATS_RULE_NOW;
     if (!g_stats.year) return;
     u32 d = stats_day(), g = g_stats.goal_day;
     int alive = g != 0u && g <= d && d - g <= 3u;
@@ -100,7 +100,7 @@ static int roll(void)
         g_stats.goal_day = 0;
         g_stats.goal = 0;
         g_stats.streak = 0;
-        g_stats.streak_rule = 1;
+        g_stats.streak_rule = STATS_RULE_NOW;
         g_stats.combo_best = 0;
         g_stats.game_best = 0;
         for (u32 i = 0; i < STATS_DAYS; i++) g_stats.days[i] = 0;
@@ -166,9 +166,12 @@ static void goal_check(void)
 {
     if (g_stats.today < stats_goal()) return;
     u32 d = stats_day();
-    if (g_stats.goal_day == d) return;           /* counted already */
-    if (stats_goal_fixed())
+    int fixed = stats_goal_fixed();
+    if (g_stats.goal_day == d && !(fixed && g_stats.streak_rule == STATS_RULE_OPEN))
+        return;                                  /* counted already */
+    if (fixed)
         g_stats.streak = (u16)(g_stats.streak < 0xFFFFu ? g_stats.streak + 1u : 0xFFFFu);
+    g_stats.streak_rule = fixed ? STATS_RULE_NOW : STATS_RULE_OPEN;
     g_stats.goal_day = d;
     s_goal_hit = 1;
 }

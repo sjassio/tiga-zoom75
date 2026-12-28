@@ -55,7 +55,8 @@ typedef struct {
     u16 combo_best;
     u16 game_best;
     u16 days[STATS_DAYS];/* keys on the last days with typing, newest first */
-    u16 streak_rule;     /* 1 = streak follows the rule at stats_streak(); 0 = from an older build */
+    u16 streak_rule;     /* 0 = streak from an older build; STATS_RULE_* = it follows
+                          * the rule at stats_streak() */
 } stats_t;
 
 extern volatile stats_t g_stats;
@@ -65,6 +66,10 @@ extern volatile stats_t g_stats;
 #define STATS_STREAK_MIN   200u          /* fewer keys on a day never break the streak */
 #define STATS_GOAL_STEP    1000u
 #define STATS_GOAL_MAX     30000u
+
+#define STATS_RULE_NOW  1u
+#define STATS_RULE_OPEN 2u               /* and goal_day was reached with the average as the
+                                          * goal: a number chosen later that day still counts */
 
 #define STATS_REC_HOUR 1u
 #define STATS_REC_DAY  2u

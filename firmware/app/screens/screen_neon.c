@@ -958,12 +958,12 @@ static void draw_stats_page(GfxFb *fb, int x0, int y0, int W, int H,
     }
 
     /* the day's total, big; the clock font's tall line box is trimmed */
-    int ny = y0 + 22 - (bf->baseline - 50);
+    int ny = y0 + 25 - (bf->baseline - 50);
     big_num(fb, x0 + CLK_SIDE, ny, g_stats.today, ink);
 
     /* keys per hour of today, 0..23 (the current hour bright), hours marked
      * underneath; scaled to the best 60 minutes so a record shows as full */
-    int cy0 = y0 + 76, ch = H - 76 - 60;
+    int cy0 = y0 + 80, ch = H - 80 - 60;
     u32 max = g_stats.best_hour;
     for (int i = 0; i < 24; i++) if (g_stats.hours[i] > max) max = g_stats.hours[i];
     if (max == 0u) max = 1u;

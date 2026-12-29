@@ -148,10 +148,16 @@ class Keyboard(Board):
 
 
 def test(path):
+    states = []
     with open(path, "rb") as f:
         for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols():
             if s.name == "g_stats":
                 Keyboard.size = s["st_size"]
+            elif s.name == "s_state":
+                states.append(s["st_value"])
+            elif s.name == "s_conn":
+                conn = s["st_value"]
+    guard_state = min(states, key=lambda a: abs(a - conn))  # load_guard.c's, not another file's
     random.seed(1)
 
     # empty chip: starts clean; not before 15 minutes, not while typing, not twice
@@ -272,6 +278,77 @@ def test(path):
     assert k.today == 77 and not any(k.stats[72:])
     chip.mem[SECTOR + 100] ^= 1         # one wrong bit: not used
     assert Keyboard(path, chip).today == 0
+
+    # Fn+Enter on "Load a new screen?": saved at once, before the Mac may load
+    ASK = b"\x54\x01\x00\x01"
+
+    def asked(chip):
+        k = Keyboard(path, chip)
+        k.fn("guard_install")
+        k.command(ASK)
+        assert k.answer() == b"TGRD\1"
+        k.ms += 1000
+        return k
+
+    def open_(k):
+        return k.command(b"\x01\x00\x00")
+    chip = Chip()
+    k = asked(chip)
+    write, during = chip.write, []
+    chip.write = lambda *a: (during.append(k.uc.mem_read(guard_state, 1)[0]), write(*a))
+    k.type(500)
+    k.fn("guard_answer", 1)
+    assert chip.writes == 1 and during == [1] and open_(k)      # written while still asking
+    assert Keyboard(path, chip).today == 500
+    k.type(600)                         # the 15 minutes go on as they were
+    k.tick(13)
+    assert chip.writes == 1
+    k.tick(2)
+    assert chip.writes == 2 and Keyboard(path, chip).today == 600
+
+    # not for a no, a yes that came too soon, or when there is nothing new
+    for yes, ms, today in ((0, 0, 500), (1, -900, 500), (1, 0, 0)):
+        chip = Chip()
+        k = asked(chip)
+        k.ms += ms
+        if today:
+            k.type(today)
+        k.fn("guard_answer", yes)
+        assert chip.writes == 0 and open_(k) == (yes and not ms), (yes, ms, today)
+
+    # full sectors are erased for it as well
+    chip = Chip()
+    for n in range(1, 41):
+        k = asked(chip)
+        k.type(n)
+        k.fn("guard_answer", 1)
+        assert open_(k) and Keyboard(path, chip).today == n
+    assert chip.writes == 40 and chip.erases == [1, 0]
+
+    # saving is not possible: loading still is
+    chip = Chip()
+    chip.stuck = True
+    k = asked(chip)
+    k.type(5)
+    k.fn("guard_answer", 1)
+    assert open_(k)
+    chip = Chip()
+    chip.mem[SECTOR:SECTOR + 4] = b"HPLX"
+    before = bytes(chip.mem)
+    k = asked(chip)
+    k.type(5)
+    k.fn("guard_answer", 1)
+    assert open_(k) and chip.mem == before
+
+    # the Mac goes away during the save: its yes is not for the next connection
+    chip = Chip()
+    k = asked(chip)
+    write = chip.write
+    # what the stack's link-lost message does to the guard, in the middle of the write
+    chip.write = lambda *a: (write(*a), k.uc.mem_write(guard_state, b"\0"))
+    k.type(5)
+    k.fn("guard_answer", 1)
+    assert chip.writes == 1 and not open_(k)
     print(f"{path}: ok ({cuts} power cuts)")
 
 

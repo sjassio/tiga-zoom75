@@ -174,13 +174,9 @@ static int find_page(void)
     return SAVE_FAILED;                             /* the erase did not work */
 }
 
-void stats_save_tick(u32 last_key_ms)
+void stats_save_now(void)
 {
-    u32 now = fr_millis();
-    if (g_save_info.state != SAVE_READY) return;
-    if (now - s_last_ms < SAVE_EVERY_MS || now - last_key_ms < SAVE_QUIET_MS) return;
-    s_last_ms = now;
-    if (g_stats.magic != STATS_MAGIC) return;
+    if (g_save_info.state != SAVE_READY || g_stats.magic != STATS_MAGIC) return;
 
     memset(&s_rec, 0, sizeof s_rec);
     stats_copy(s_rec.data);
@@ -205,7 +201,16 @@ void stats_save_tick(u32 last_key_ms)
     memcpy(s_saved, s_rec.data, sizeof s_saved);
 }
 
+void stats_save_tick(u32 last_key_ms)
+{
+    u32 now = fr_millis();
+    if (now - s_last_ms < SAVE_EVERY_MS || now - last_key_ms < SAVE_QUIET_MS) return;
+    s_last_ms = now;
+    stats_save_now();
+}
+
 #else
 void stats_save_load(void) { }
+void stats_save_now(void) { }
 void stats_save_tick(u32 last_key_ms) { (void)last_key_ms; }
 #endif

@@ -388,7 +388,8 @@ For an animation of your own, put `.c` files in the folder instead of a `logo.pn
 Every 15 minutes, if you typed anything, the screen saves your typing stats in
 the display's own flash memory, 3 seconds or more after your last key. After
 switching the keyboard off and loading the screen again they are back, also
-without the Mac app. Switching off loses at most what was typed since the last
+without the Mac app. It also saves them the moment you press Fn+Enter to [allow a new
+load](#confirm-a-new-load-on-the-keyboard), so a load loses next to nothing. Switching off loses at most what was typed since the last
 save. The last 60 minutes and the 1-hour average WPM are not saved.
 
 - It uses 8 KB in an empty part of the flash, far above the original firmware and

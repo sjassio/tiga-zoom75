@@ -299,7 +299,11 @@ void guard_answer(int yes)
 {
     if (s_state != ST_ASKING) return;
     if (!yes) { refuse(ST_CLOSED); return; }
-    if (fr_millis() - s_since >= GUARD_SETTLE_MS) set_state(ST_OPEN);
+    if (fr_millis() - s_since < GUARD_SETTLE_MS) return;
+    stats_save_now();               /* before the Mac hears "yes" and starts loading */
+    /* The save takes a moment: whoever asked may be gone by now, and then the yes
+     * must not go to the next connection. */
+    if (s_state == ST_ASKING) set_state(ST_OPEN);
 }
 
 void guard_screen_off(void) { if (s_state == ST_ASKING) set_state(ST_SCREEN_OFF); }

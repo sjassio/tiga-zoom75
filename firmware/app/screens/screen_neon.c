@@ -758,16 +758,24 @@ static u8   s_flash_clean;           /* fb holds only bg + the letter shown */
 static u8   s_flash_blink;           /* same key again: blank for a moment */
 static char s_flash_text[8];         /* the letter or label shown */
 
-/* 13:37 ("leet"): for that one minute every page swaps text and background. */
+/* 13:37 ("leet"): for that one minute the time on the clock page flickers now and
+ * then, like a neon tube with a bad contact. */
 #ifndef LEET_HOUR
 #define LEET_HOUR 13u
 #define LEET_MIN  37u
 #endif
-static u8 s_leet;
-static u8 leet_now(void)
+#define LEET_FULL 8                      /* brightness: 0 = off, 8 = normal */
+static int leet_level(const lcd_rtc_live_t *rt, u32 now)
 {
-    lcd_rtc_live_t rt; lcd_rtc_get_live(&rt);
-    return (u8)(rt.hour == LEET_HOUR && rt.minute == LEET_MIN);
+    static const struct { u16 ms; u8 level; } STEP[] = {
+        { 1600, 8 }, { 70, 0 }, { 90, 8 }, { 70, 2 }, { 260, 8 }, { 120, 0 }, { 60, 4 },
+        { 2600, 8 }, { 80, 2 }, { 120, 8 }, { 90, 0 }, { 1400, 8 } };
+    enum { STEPS = sizeof STEP / sizeof STEP[0], LOOP_MS = 6560 };   /* all of them together */
+    if (rt->hour != LEET_HOUR || rt->minute != LEET_MIN) return LEET_FULL;
+    u32 t = now % LOOP_MS;
+    int i = 0;
+    while (i < STEPS - 1 && t >= STEP[i].ms) t -= STEP[i++].ms;
+    return STEP[i].level;
 }
 
 /* ---- shared bits for the extra pages ----------------------------------- */
@@ -1112,7 +1120,6 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     int x0 = b.x, y0 = b.y, W = b.w, H = b.h;
     GfxColor ink = clock_fg_color();   /* user-settable; default White */
     GfxColor bg  = clock_bg_color();   /* user-settable; default Near Black */
-    if (s_leet) { GfxColor t = ink; ink = bg; bg = t; }
 
     /* The extra pages and the screensaver only paint what changed, unless
      * something else was on the screen since they last drew. */
@@ -1246,7 +1253,8 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     {
         const GfxFont *f = &font_montserrat_64_bold;
         char buf[6]; int n = 0;
-        GfxColor col = ink;
+        int level = leet_level(&rt, fr_millis());
+        GfxColor col = blend565(ink, bg, level, LEET_FULL);
         u32 hour = rt.hour % 24u;
         const char *ampm = (const char *)0;
         if (g_clock_12h) {                   /* 12-hour: 12:05 AM ... 11:59 PM */
@@ -1280,8 +1288,8 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         /* centred and a touch low; with the focus line the clock moves up */
         int ty = y0 + (H - f->line_height) / 2
                + (has_line ? -(H * 5) / 100 : (H * 2) / 100);
-        GfxDrawText(fb, f, tx, ty, buf, col);
-        if (ampm)                            /* small, sitting on the digits' baseline */
+        if (level) GfxDrawText(fb, f, tx, ty, buf, col);
+        if (ampm && level)                   /* small, sitting on the digits' baseline */
             GfxDrawText(fb, af, tx + tw + 6, ty + f->baseline - af->baseline, ampm, col);
 
         if (has_line) {
@@ -1315,8 +1323,6 @@ static int neon_tick(void *data)
         neon_redraw();
         return 1;
     }
-    u8 leet = leet_now();
-    if (leet != s_leet) { s_leet = leet; neon_redraw(); return 1; }
     static u32 s_ask_shown;              /* seconds left on screen, 0 = no question */
     u32 ask = guard_asking() ? guard_seconds_left() : 0u;
     if (ask != s_ask_shown) {
@@ -1455,6 +1461,9 @@ static int neon_tick(void *data)
     }
 
     lcd_rtc_live_t rt; lcd_rtc_get_live(&rt);
+    static int s_leet;
+    int leet = leet_level(&rt, now);
+    if (leet != s_leet) { s_leet = leet; return 1; }
     kbd_battery_t bat; kbd_battery_get(&bat);
     u32 key = ((u32)rt.day << 24) | ((u32)rt.hour << 16)
             | ((u32)rt.minute << 8) | (u32)bat.battery_pct;

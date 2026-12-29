@@ -546,7 +546,7 @@ async def load_elf_to_device(
     Given several ELFs, loads the one whose build fits the display's own
     firmware. Refuses, before writing anything, when none is for the keyboard
     called `device_name` or none fits (see boards.py), unless `any_device` is
-    set. After a verified load, `loaded_copy` gets a copy of the ELF used.
+    set. After a load, `loaded_copy` gets a copy of the ELF used.
 
     If `tick_addr` is None, the patch site is discovered from the ELF's
     `fw_tick_hook` symbol (defined per-board via FW_TICK_HOOK in board.h).
@@ -763,12 +763,12 @@ async def load_elf_to_device(
                 log("Load check: " + ("on, the next load asks on the keyboard"
                                       if await access.active(client)
                                       else "not available on this keyboard"))
-                if loaded_copy:
-                    shutil.copyfile(elf_path, loaded_copy)
                 log("Verified: meletricks is LIVE")
             else:
                 log("Verify FAILED: hook not present after load")
                 return False
+        if loaded_copy and os.path.realpath(elf_path) != os.path.realpath(loaded_copy):
+            shutil.copyfile(elf_path, loaded_copy)
         return True
 
     except Exception as e:
@@ -854,6 +854,21 @@ async def _cmd_scan(args: argparse.Namespace) -> int:
 def _name_filter(args: argparse.Namespace) -> str | None:
     return BY_KEY[args.board].ble_name if args.board else args.name
 
+def _installed_copy(device_name: str | None) -> str | None:
+    """Where the live tools look for the build that runs on this keyboard (the same
+    path as loaded_elf() in tools/tiga_paths.py), or None when they are not installed.
+
+    A load that is not noted there leaves them with the addresses of another build:
+    they then find no running screen, and the next load cannot save the settings and
+    stats or go back to the page that was up."""
+    board = board_for_name(device_name)
+    folder = os.path.join(os.environ.get("TIGA_HOME") or os.path.expanduser(
+        "~/Library/Application Support/Tiga"), "firmware")
+    if not board or not os.path.isdir(folder):
+        return None
+    suffix = "" if board.key == "zoom75tiga" else f"-{board.key}"
+    return os.path.join(folder, f"meletricks{suffix}.loaded.elf")
+
 async def _cmd_upload(args: argparse.Namespace) -> int:
     for elf in args.elf:
         if not os.path.isfile(elf):
@@ -875,7 +890,8 @@ async def _cmd_upload(args: argparse.Namespace) -> int:
         name, addr = await _pick_device(_name_filter(args))
 
     ok = await load_elf_to_device(
-        addr, args.elf, _log, tick_addr=tick_addr, verify=args.verify, loaded_copy=args.loaded_copy,
+        addr, args.elf, _log, tick_addr=tick_addr, verify=args.verify,
+        loaded_copy=args.loaded_copy or _installed_copy(name),
         device_name=name, any_device=args.any_device,
     )
     return 0 if ok else 1
@@ -949,7 +965,8 @@ def _cli_main(argv: list[str]) -> int:
     up_p.add_argument("elf", nargs="+",
                       help="path to the ELF file to upload; given several builds, the one "
                            "that fits the display's own firmware is used")
-    up_p.add_argument("--loaded-copy", help="with --verify: copy the ELF that was loaded here")
+    up_p.add_argument("--loaded-copy", help="copy the ELF that was loaded here (default: where the "
+                           "installed live tools look for it, if they are installed)")
     up_p.add_argument(
         "--device",
         help="explicit BLE address (skips scan); overrides --name",

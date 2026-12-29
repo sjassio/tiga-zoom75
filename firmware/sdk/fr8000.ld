@@ -75,6 +75,7 @@ SECTIONS
     }
 
     _end = _ebss;
+    ASSERT(_end <= 0x22200000, "Too big: this does not fit in the display's memory.")
 
     /* FR_SETUP marker: each FR_SETUP expansion drops one byte here.
      * NOLOAD keeps it out of the ELF; we only need the size for the

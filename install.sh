@@ -69,7 +69,47 @@ mkdir -p "$TIGA_HOME/tools" "$TIGA_HOME/firmware" "$(dirname "$LOG")"
 [ -x "$TIGA_HOME/venv/bin/python" ] || "$UV" venv --quiet --python 3.12 "$TIGA_HOME/venv"
 "$UV" pip install --quiet --python "$TIGA_HOME/venv/bin/python" "${PY_PACKAGES[@]}"
 
-# ---- 4. Tools and firmware ---------------------------------------------------
+# ---- 4. Your own screensaver (optional) --------------------------------------
+# With a custom-saver folder in $TIGA_HOME (a logo.png, or .c files) the firmware is
+# built here, with that added, instead of using the prebuilt one. See the README. In a
+# temporary folder, so it never ends up in the project. Before anything is replaced:
+# when it fails, what was installed stays.
+CUSTOM="$TIGA_HOME/custom-saver"
+PREBUILT="$SRC/prebuilt"
+if [ -d "$CUSTOM" ]; then
+	say "Found your own screensaver: building the screen with it..."
+	BUILD="$(mktemp -d)"
+	trap 'rm -rf "$BUILD"; [ -z "$FETCHED" ] || rm -rf "$TMP"' EXIT
+	mkdir "$BUILD/saver" "$BUILD/firmware" "$BUILD/prebuilt"
+	if ls "$CUSTOM"/*.c >/dev/null 2>&1; then
+		cp "$CUSTOM"/*.c "$BUILD/saver/"
+		cp "$CUSTOM"/*.h "$BUILD/saver/" 2>/dev/null || true
+	elif [ -f "$CUSTOM/logo.png" ]; then
+		"$TIGA_HOME/venv/bin/python" "$SRC/tools/make_custom_saver.py" "$CUSTOM/logo.png" "$BUILD/saver" \
+			|| fail "your logo cannot be used (see above). Nothing was changed."
+	else
+		fail "there is no logo.png in $CUSTOM. Put one there, or remove that folder for the penguin only. Nothing was changed."
+	fi
+	PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+	command -v arm-none-eabi-gcc >/dev/null && make --version >/dev/null 2>&1 \
+		|| fail "building with your own screensaver needs two free tools. Install them with
+  xcode-select --install
+  brew install arm-none-eabi-gcc     (Homebrew: https://brew.sh)
+and run this again. Nothing was changed."
+	(cd "$SRC/firmware" && tar -cf - --exclude ./build .) | tar -xf - -C "$BUILD/firmware"
+	if ! make -C "$BUILD/firmware" -j4 CUSTOM_SAVER="$BUILD/saver" >"$BUILD/log" 2>&1; then
+		cp "$BUILD/log" "$(dirname "$LOG")/build.log"
+		grep -iE "error|too big" "$BUILD/log" | head -5 >&2 || true
+		fail "the build with your own screensaver failed. Nothing was changed. Details: $(dirname "$LOG")/build.log"
+	fi
+	PREBUILT="$BUILD/prebuilt"
+	strip_to() { arm-none-eabi-objcopy --strip-debug "$BUILD/firmware/build/$1-custom/meletricks.elf" "$PREBUILT/$2"; }
+	strip_to zoom75tiga meletricks.elf
+	strip_to zoomtkldyna meletricks-zoomtkldyna.elf
+	strip_to zoomtkldyna2 meletricks-zoomtkldyna2.elf
+fi
+
+# ---- 5. Tools and firmware ---------------------------------------------------
 cp "$SRC"/tools/*.py "$TIGA_HOME/tools/"
 rm -f "$TIGA_HOME/tools/set_text.py" "$TIGA_HOME/tools/set_reminder.py"   # tools of older versions
 cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakLoader/reloc.py \
@@ -77,10 +117,10 @@ cp "$SRC"/firmware/tools/TweakLoader/tweakloader.py "$SRC"/firmware/tools/TweakL
    "$SRC"/firmware/tools/TweakLoader/access.py "$TIGA_HOME/tools/"
 # meletricks.elf is for the Zoom75 TIGA. The Dyna comes with two versions of its own
 # firmware, so it has two builds; the loader picks the one that fits.
-cp "$SRC/prebuilt/meletricks.elf" "$SRC/prebuilt/meletricks-zoomtkldyna.elf" \
-   "$SRC/prebuilt/meletricks-zoomtkldyna2.elf" "$TIGA_HOME/firmware/"
+cp "$PREBUILT/meletricks.elf" "$PREBUILT/meletricks-zoomtkldyna.elf" \
+   "$PREBUILT/meletricks-zoomtkldyna2.elf" "$TIGA_HOME/firmware/"
 
-# ---- 5. Bluetooth helper ----------------------------------------------------
+# ---- 6. Bluetooth helper ----------------------------------------------------
 # macOS only lets an app with a Bluetooth usage description use Bluetooth, and
 # asks the user once. This tiny app runs the Python tools under that permission.
 BLE="$TIGA_HOME/Tiga BLE.app"
@@ -112,7 +152,7 @@ cat >"$BLE/Contents/Info.plist" <<'PLIST'
 PLIST
 codesign --force --sign - "$BLE" >/dev/null 2>&1 || true
 
-# ---- 6. "Load Tiga Screen" shortcut -----------------------------------------
+# ---- 7. "Load Tiga Screen" shortcut -----------------------------------------
 LOADER="$TIGA_HOME/Load Tiga Screen.command"
 cat >"$LOADER" <<'LOAD'
 #!/bin/bash
@@ -304,7 +344,7 @@ chmod +x "$LOADER"
 
 say "Installed in $TIGA_HOME"
 
-# ---- 7. Load it --------------------------------------------------------------
+# ---- 8. Load it --------------------------------------------------------------
 if [ "${1:-}" = "--no-load" ]; then
 	echo "Load the screen later by double-clicking \"Load Tiga Screen\" in that folder."
 	exit 0

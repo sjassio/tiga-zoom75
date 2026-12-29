@@ -541,6 +541,12 @@ that line and the file (and its name in `extras.h`). To add one, do the reverse.
 The screensaver is `saver.c`. The animals are drawn by `tools/gen_animals.py`, which
 writes `animal_art.c`; give it a second file name to get a picture of all of them.
 
+To add a screensaver of your own next to the penguin without changing these files, put
+its `.c` files in a folder anywhere and run `make CUSTOM_SAVER=/path/to/folder` in
+`firmware/`. One of them defines `custom_saver` (see `CustomSaver` in `extras.h`). The
+build goes to `build/<board>-custom/`; the settings page then offers it as well, and it
+is the default. A plain `make` never contains it.
+
 See [firmware/README.md](firmware/README.md) for how meletricks works.
 
 The question before a load is `firmware/app/load_guard.c`, and the loader's side of

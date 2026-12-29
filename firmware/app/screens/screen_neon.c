@@ -483,7 +483,11 @@ static const char *set_value(int row)
         goal[i] = 0;
         return goal;
     case ROW_PET: return PET[g_pet < PET_COUNT ? g_pet : 0];
-    case ROW_SAVER: return g_saver == SAVER_OFF ? "Off" : "Penguin";
+    case ROW_SAVER:
+#ifdef CUSTOM_SAVER
+        if (g_saver == SAVER_CUSTOM) return custom_saver.name;
+#endif
+        return g_saver == SAVER_OFF ? "Off" : "Penguin";
     case ROW_PAGES: {
         int on = 0;
         for (int b = 0; b < TOGGLE_COUNT; b++) on += !((g_pages_off >> b) & 1u);
@@ -644,7 +648,16 @@ void neon_settings_change(int dir)
     case ROW_WPM: g_wpm_avg_hours = g_wpm_avg_hours > 1u ? 1u : 24u; break;
     case ROW_GOAL: stats_goal_step(dir); break;
     case ROW_PET: g_pet = (u8)set_step(g_pet < PET_COUNT ? g_pet : 0, PET_COUNT, dir); break;
-    case ROW_SAVER: g_saver = g_saver == SAVER_OFF ? SAVER_PENGUIN : SAVER_OFF; break;
+    case ROW_SAVER: {
+#ifdef CUSTOM_SAVER
+        static const u8 ORDER[SAVER_COUNT] = { SAVER_PENGUIN, SAVER_CUSTOM, SAVER_OFF };
+        int k = g_saver == SAVER_CUSTOM ? 1 : g_saver == SAVER_OFF ? 2 : 0;
+        g_saver = ORDER[set_step(k, SAVER_COUNT, dir)];
+#else
+        g_saver = g_saver == SAVER_OFF ? SAVER_PENGUIN : SAVER_OFF;
+#endif
+        break;
+    }
     case ROW_PAGES: if (dir > 0) { s_pages_open = 1; s_pages_sel = 0; } break;
     default: break;
     }
@@ -1186,7 +1199,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         int full = live_was != s_live_page || GfxIsScreenChangeFrame()
                 || ink != s_live_ink || bg != s_live_bg;
         s_live_ink = ink; s_live_bg = bg;
-        if (full) GfxFbClear(fb, bg);
+        if (full) GfxFbClear(fb, ep ? bg : saver_back(bg));
         /* nothing on these pages touches the edge of the screen */
         GfxClip saved = GfxFbPushClip(fb, (GfxBoundingBox){
             PAGE_EDGE, PAGE_EDGE, LCD_W - 2 * PAGE_EDGE, LCD_H - 2 * PAGE_EDGE });
@@ -1425,7 +1438,7 @@ static int neon_tick(void *data)
 
     /* Screensaver: only over an idle clock or daily goal, never while a focus timer
      * is on. */
-    u8 idle = saver_page() && g_saver < SAVER_OFF && s_focus == FOCUS_IDLE
+    u8 idle = saver_page() && saver_on() && s_focus == FOCUS_IDLE
            && input_idle_ms() >= SAVER_IDLE_MS;
     if (idle != s_saver) {
         s_saver = idle;

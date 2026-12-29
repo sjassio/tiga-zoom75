@@ -51,7 +51,9 @@ class Board:
             for s in elf.iter_segments():
                 if s["p_type"] == "PT_LOAD" and s["p_filesz"]:
                     uc.mem_write(s["p_paddr"], s.data())
-            self.syms = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
+            symbols = list(elf.get_section_by_name(".symtab").iter_symbols())
+        self.syms = {s.name: s["st_value"] for s in symbols}
+        self.sizes = {s.name: s["st_size"] for s in symbols}
         self.ms, self.stock = 1000, []
         uc.mem_write(TABLE - 16, service())
         if registered:
@@ -183,7 +185,7 @@ def test(path):
                             ("g_rtc_set_req", struct.pack("<I", 0x6b30ca0a), bytes(4))):
         assert not b.poke(s[name], good) and bytes(b.uc.mem_read(s[name], len(good))) == good, name
         assert not b.poke(s[name], bad) and bytes(b.uc.mem_read(s[name], len(good))) == good, name
-    end = s["g_stats"] + 200
+    end = s["g_stats"] + b.sizes["g_stats"]
     b.uc.mem_write(end - 4, bytes(8))
     b.poke(end - 4, b"\1" * 4)
     b.poke(end - 4, b"\2" * 8)

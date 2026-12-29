@@ -34,7 +34,7 @@ async def main(board):
         print("vars none")
         return
     syms = symbols(board)
-    # sizeof(stats_t) of the running build: 72 bytes, 172 with the average WPM, 200 with the extra pages
+    # sizeof(stats_t) of the running build: 72 bytes, 172 with the average WPM, 200 with the extra pages, 204 with the longest streak
     stats_size = syms["g_stats"][1] if "g_stats" in syms else 0
     if "g_vars_magic" not in syms or any(v not in syms for v in VARS if v not in OPTIONAL):
         print("vars none")

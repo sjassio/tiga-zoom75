@@ -100,12 +100,14 @@ static int roll(void)
         g_stats.goal_day = 0;
         g_stats.goal = 0;
         g_stats.streak = 0;
+        g_stats.streak_best = 0;
         g_stats.streak_rule = STATS_RULE_NOW;
         g_stats.combo_best = 0;
         g_stats.game_best = 0;
         for (u32 i = 0; i < STATS_DAYS; i++) g_stats.days[i] = 0;
     }
     streak_from_older_build();
+    if (g_stats.streak > g_stats.streak_best) g_stats.streak_best = g_stats.streak;   /* before a new day can end it */
     if (g_stats.year != rt.year || g_stats.month != rt.month || g_stats.day != rt.day) {
         u32 carried = 0;
         if (g_stats.year) streak_end_day();
@@ -160,6 +162,11 @@ u32 stats_goal(void)
 u32 stats_streak(void)
 {
     return roll() >= 0 ? g_stats.streak : 0u;
+}
+
+u32 stats_streak_best(void)
+{
+    return roll() >= 0 ? g_stats.streak_best : 0u;
 }
 
 static void goal_check(void)

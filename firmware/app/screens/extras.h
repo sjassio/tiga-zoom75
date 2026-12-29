@@ -25,6 +25,7 @@ extern const int EXTRA_COUNT;
 
 /* Pages switched off in the settings, one bit each: focus, stats, then the
  * extra pages in their order. 0 = all pages on. Host-pokeable. */
+extern volatile u8 g_page;                  /* the page that is up (screen_neon.c) */
 extern volatile u8 g_pages_off;
 #define PAGE_BIT_EXTRA 2                    /* bit of the first extra page */
 
@@ -33,7 +34,7 @@ void extras_typed(u32 t_ms);
 /* The pages */
 extern const ExtraPage page_goal, page_pet, page_combo, page_game;
 
-/* Screensaver (saver.c): drawn over the clock page when nobody types. */
+/* Screensaver (saver.c): drawn over the clock page or the daily goal when nobody types. */
 extern volatile u8 g_saver;                 /* SAVER_*; host-pokeable */
 enum { SAVER_PENGUIN, SAVER_OFF, SAVER_COUNT };
 #define SAVER_IDLE_MS 60000u

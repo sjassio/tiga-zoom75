@@ -200,7 +200,10 @@ void draw_big_thousands(GfxFb *fb, u32 v, GfxColor fg, GfxColor bg)
  * after these. */
 enum { PAGE_CLOCK, PAGE_FOCUS, PAGE_SET, PAGE_STATS, PAGE_EXTRA };
 #define PAGE_COUNT ((u32)(PAGE_EXTRA + EXTRA_COUNT))
-static u8  s_page;            /* PAGE_* */
+/* PAGE_*. The Mac reads it before it loads a new version and sets it again after
+ * that (tools/restore.py), so any number can turn up here. */
+volatile u8 g_page __attribute__((used));
+static u8  s_page_seen;       /* the page we went to ourselves; differs = set from the Mac */
 static u32 s_page_ms;         /* when the page was last changed */
 static u8  s_set_active;      /* settings list has the Fn keys */
 static u8  s_set_sel;         /* selected row */
@@ -208,16 +211,18 @@ static u8  s_picking;         /* colour picker open on top of the list */
 static u8  s_pulse;           /* current pulse phase, for redraw-on-change */
 static u8  s_alert_fndel;     /* hint "Fn+Del" instead of Esc / Fn+Enter */
 
-int neon_on_focus_page(void)    { return s_page == PAGE_FOCUS; }
-int neon_on_clock_page(void)    { return s_page == PAGE_CLOCK; }
-int neon_on_stats_page(void)    { return s_page == PAGE_STATS; }
+int neon_on_focus_page(void)    { return g_page == PAGE_FOCUS; }
+int neon_on_clock_page(void)    { return g_page == PAGE_CLOCK; }
+int neon_on_stats_page(void)    { return g_page == PAGE_STATS; }
 
 /* The extra page that is up, or NULL. */
 static const ExtraPage *extra(void)
 {
-    return s_page >= PAGE_EXTRA ? EXTRA_PAGES[s_page - PAGE_EXTRA] : (const ExtraPage *)0;
+    u32 page = g_page;
+    return page >= PAGE_EXTRA && page < PAGE_COUNT ? EXTRA_PAGES[page - PAGE_EXTRA]
+                                                   : (const ExtraPage *)0;
 }
-int  neon_on_extra_page(void)   { return s_page >= PAGE_EXTRA; }
+int  neon_on_extra_page(void)   { return g_page >= PAGE_EXTRA; }
 void neon_extra_key(u8 code)
 {
     const ExtraPage *p = extra();
@@ -228,12 +233,13 @@ void neon_extra_held(u8 code)
     const ExtraPage *p = extra();
     if (p && p->held) p->held(code);
 }
+static u8 s_saver;               /* the screensaver covers the page */
 void neon_extra_enter(void)
 {
+    if (s_saver) return;             /* this key only wakes the page */
     const ExtraPage *p = extra();
     if (p && p->enter) p->enter();
 }
-static u8 s_saver;               /* the screensaver covers the clock page */
 
 /* ---- easter egg ---------------------------------------------------------
  * Hidden screen: Up Up Down Down Left Right Left Right on the arrow keys
@@ -263,8 +269,9 @@ static int page_hidden(u32 page)
 void neon_page_step(int dir)
 {
     do {
-        s_page = (u8)((s_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
-    } while (page_hidden(s_page));
+        g_page = (u8)((g_page + (dir > 0 ? 1u : PAGE_COUNT - 1u)) % PAGE_COUNT);
+    } while (page_hidden(g_page));
+    s_page_seen = g_page;
     s_set_active = 0;
     g_type_flash = 0;
     s_page_ms = fr_millis();
@@ -430,7 +437,7 @@ int neon_focus_poll(void)
 {
     if (s_focus != FOCUS_RUN || focus_left_ms() != 0u) return 0;
     s_focus = FOCUS_DONE;
-    s_page = PAGE_FOCUS;
+    g_page = s_page_seen = PAGE_FOCUS;
     s_set_active = 0;
     s_egg = 0;                           /* it would hide the alert */
     g_type_flash = 0;
@@ -514,8 +521,8 @@ static void pages_change(int dir)
     if (s_pages_sel == 0 && page_hidden(PAGE_FOCUS)) s_focus = FOCUS_IDLE;
 }
 
-int  neon_on_settings_page(void) { return s_page == PAGE_SET; }
-int  neon_settings_active(void)  { return s_page == PAGE_SET && s_set_active; }
+int  neon_on_settings_page(void) { return g_page == PAGE_SET; }
+int  neon_settings_active(void)  { return g_page == PAGE_SET && s_set_active; }
 /* The list closes by itself after this long without a key, so it is never
  * left "holding" the arrow keys. */
 #define SET_IDLE_MS 20000u
@@ -1035,7 +1042,7 @@ static u8 s_party;
 
 static int party_page(void)
 {
-    return s_page == PAGE_CLOCK || s_page == PAGE_STATS || extra() == &page_goal;
+    return g_page == PAGE_CLOCK || g_page == PAGE_STATS || extra() == &page_goal;
 }
 int  neon_party_active(void) { return s_party && party_page(); }
 void neon_party_stop(void)
@@ -1045,6 +1052,12 @@ void neon_party_stop(void)
     g_type_flash = 0;
     (void)stats_take_goal();             /* a goal reached meanwhile was shown too */
     neon_redraw();
+}
+
+/* The pages that make way for the screensaver. */
+static int saver_page(void)
+{
+    return g_page == PAGE_CLOCK || extra() == &page_goal;
 }
 
 /* ---- "load a new screen?" -------------------------------------------------
@@ -1086,9 +1099,9 @@ void sample_time(char *b)
 static int echo_here(void)
 {
     if (g_type_echo == 0u) return 0;
-    if (s_page == PAGE_CLOCK) return 1;
-    if (s_page >= PAGE_EXTRA) return 0;      /* they show something live */
-    return g_type_echo == 2u && !(s_page == PAGE_SET && s_set_active);
+    if (g_page == PAGE_CLOCK) return 1;
+    if (g_page >= PAGE_EXTRA) return 0;      /* they show something live */
+    return g_type_echo == 2u && !(g_page == PAGE_SET && s_set_active);
 }
 
 static void neon_draw(GfxRenderingTile *tile, void *data)
@@ -1160,9 +1173,9 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         color_pick_draw(fb, x0, y0, W, H, t);
         return;
     }
-    const ExtraPage *ep = extra();
+    const ExtraPage *ep = s_saver && saver_page() ? (const ExtraPage *)0 : extra();
     if (ep || s_saver) {
-        s_live_page = ep ? s_page : LIVE_SAVER;
+        s_live_page = ep ? g_page : LIVE_SAVER;
         int full = live_was != s_live_page || GfxIsScreenChangeFrame()
                 || ink != s_live_ink || bg != s_live_bg;
         s_live_ink = ink; s_live_bg = bg;
@@ -1175,17 +1188,17 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
         GfxFbPopClip(fb, saved);
         return;
     }
-    if (s_page == PAGE_SET) {
+    if (g_page == PAGE_SET) {
         GfxFillTile(tile, bg);
         draw_settings_page(fb, x0, y0, W, H, ink, bg);
         return;
     }
-    if (s_page == PAGE_FOCUS) {
+    if (g_page == PAGE_FOCUS) {
         GfxFillTile(tile, bg);
         draw_focus_page(fb, x0, y0, W, H, ink, bg);
         return;
     }
-    if (s_page == PAGE_STATS) {
+    if (g_page == PAGE_STATS) {
         GfxFillTile(tile, bg);
         draw_stats_page(fb, x0, y0, W, H, ink, bg);
         return;
@@ -1293,6 +1306,15 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
 static int neon_tick(void *data)
 {
     NeonState *s = (NeonState *)data;
+    if (g_page >= PAGE_COUNT || page_hidden(g_page)) g_page = PAGE_CLOCK;
+    if (g_page != s_page_seen) {         /* set from the Mac: open it as Fn+PgUp would */
+        s_page_seen = g_page;
+        s_set_active = s_picking = 0;
+        g_type_flash = 0;
+        s_page_ms = fr_millis();
+        neon_redraw();
+        return 1;
+    }
     u8 leet = leet_now();
     if (leet != s_leet) { s_leet = leet; neon_redraw(); return 1; }
     static u32 s_ask_shown;              /* seconds left on screen, 0 = no question */
@@ -1313,7 +1335,7 @@ static int neon_tick(void *data)
     u32 now = fr_millis();
     /* A record waits until the clock page is up, so it is never lost on
      * another page. */
-    u8 rec = s_page == PAGE_CLOCK ? stats_take_record() : 0u;
+    u8 rec = g_page == PAGE_CLOCK ? stats_take_record() : 0u;
     if (rec) {
         s_rec_kind = (rec & STATS_REC_DAY) ? STATS_REC_DAY : STATS_REC_HOUR;
         s_rec_until = now + RECORD_SHOW_MS;
@@ -1323,7 +1345,7 @@ static int neon_tick(void *data)
     }
     if (s_rec_kind) {
         g_type_flash = 0;
-        if (s_page != PAGE_CLOCK || (s32)(now - s_rec_until) >= 0) {
+        if (g_page != PAGE_CLOCK || (s32)(now - s_rec_until) >= 0) {
             s_rec_kind = 0;
             neon_redraw();
             return 1;
@@ -1343,7 +1365,7 @@ static int neon_tick(void *data)
         return party_tick(now);
     }
 
-    if (s_set_active && s_page == PAGE_SET && now - s_set_last_ms >= (s_picking ? PICK_IDLE_MS : SET_IDLE_MS)) {
+    if (s_set_active && g_page == PAGE_SET && now - s_set_last_ms >= (s_picking ? PICK_IDLE_MS : SET_IDLE_MS)) {
         s_set_active = 0;
         neon_redraw();
         return 1;
@@ -1385,7 +1407,7 @@ static int neon_tick(void *data)
         return 0;
     }
     g_type_flash = 0;
-    if (s_page != PAGE_CLOCK) s_saver = 0;
+    if (!saver_page()) s_saver = 0;
 
     if (neon_picking()) {                    /* keep the sample time right */
         static u8 s_pick_min = 0xFFu;
@@ -1393,11 +1415,11 @@ static int neon_tick(void *data)
         if (now_rt.minute != s_pick_min) { s_pick_min = now_rt.minute; return 1; }
         return 0;
     }
-    if (s_page == PAGE_SET) return 0;
-    if (extra()) return extra()->tick(now);
+    if (g_page == PAGE_SET) return 0;
 
-    /* Screensaver: only over an idle clock, never over a focus timer. */
-    u8 idle = s_page == PAGE_CLOCK && g_saver < SAVER_OFF && s_focus == FOCUS_IDLE
+    /* Screensaver: only over an idle clock or daily goal, never while a focus timer
+     * is on. */
+    u8 idle = saver_page() && g_saver < SAVER_OFF && s_focus == FOCUS_IDLE
            && input_idle_ms() >= SAVER_IDLE_MS;
     if (idle != s_saver) {
         s_saver = idle;
@@ -1406,14 +1428,15 @@ static int neon_tick(void *data)
         return 1;
     }
     if (s_saver) return saver_tick();
+    if (extra()) return extra()->tick(now);
 
     static u8 s_badges = 0xFFu;
     u8 bs = badge_state();
-    if (bs != s_badges && s_page == PAGE_CLOCK && !g_type_flash) {
+    if (bs != s_badges && g_page == PAGE_CLOCK && !g_type_flash) {
         s_badges = bs; neon_redraw(); return 1;
     }
 
-    if (s_page == PAGE_FOCUS) {
+    if (g_page == PAGE_FOCUS) {
         static u32 s_shown_sec = 0xFFFFFFFFu;
         u32 sec = (focus_left_ms() + 999u) / 1000u;
         u8 phase = (s_focus == FOCUS_DONE) ? (u8)((now / 500u) & 1u) : 0u;
@@ -1423,7 +1446,7 @@ static int neon_tick(void *data)
         }
         return 0;
     }
-    if (s_page == PAGE_STATS) {
+    if (g_page == PAGE_STATS) {
         static u32 s_stats_key = 0xFFFFFFFFu;
         u32 k = g_stats.today * 31u + wpm_current() * 7u + (u32)stats_hour_now() + stats_last60() * 131u
               + stats_wpm_avg(g_wpm_avg_hours > 1u ? 24 : 1) * 977u + g_wpm_avg_hours;

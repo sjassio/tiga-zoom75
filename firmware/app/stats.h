@@ -57,6 +57,8 @@ typedef struct {
     u16 days[STATS_DAYS];/* keys on the last days with typing, newest first */
     u16 streak_rule;     /* 0 = streak from an older build; STATS_RULE_* = it follows
                           * the rule at stats_streak() */
+    u16 streak_best;     /* the longest streak ever; 0 = from before it was kept */
+    u16 _pad2;
 } stats_t;
 
 extern volatile stats_t g_stats;
@@ -92,5 +94,6 @@ u32  stats_streak(void);       /* days the goal was reached. A day breaks it wit
                                 * a Saturday or Sunday never does. With your
                                 * average as the goal it stands still, and is not
                                 * shown: about half of all days are below average */
+u32  stats_streak_best(void);  /* the longest streak ever, the one now included */
 
 #endif

@@ -4,7 +4,8 @@
 /* Daily goal: a ring that fills up to the number of keys you aim for, and the
  * number of days in a row it was reached (stats.c). Past the goal it goes round once
  * more in orange. The goal is your own daily average, or the number chosen on the
- * settings page; only that number has a streak. */
+ * settings page; only that number has a streak. After a miss the longest streak so
+ * far stands next to the new one, as the number to beat. */
 
 #define RING_X  84
 #define RING_Y  96
@@ -149,16 +150,16 @@ static void draw_count(GfxFb *fb, u32 today, GfxColor ink)
  * key repaints the count only, and the ring and the percentage when they change. */
 static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
-    static u32 s_goal, s_streak, s_today;
+    static u32 s_goal, s_streak, s_best, s_today;
     static int s_pct;
     static u8  s_was_edit, s_fixed;
     const GfxFont *sf = &font_montserrat_14, *mf = &font_montserrat_24;
     GfxColor dim = blend565(ink, bg, 1, 2), track = blend565(ink, bg, 1, 5);
-    u32 goal = stats_goal(), today = g_stats.today, streak = stats_streak();
+    u32 goal = stats_goal(), today = g_stats.today, streak = stats_streak(), best = stats_streak_best();
     int pct = (int)goal_pct(today), fixed = stats_goal_fixed();
 
     if (!full && !s_edit && !s_was_edit && goal == s_goal && streak == s_streak
-        && fixed == s_fixed) {
+        && best == s_best && fixed == s_fixed) {
         if (today != s_today) {
             GfxFillRect(fb, TEXT_X, COUNT_Y, LCD_W - PAGE_SIDE - TEXT_X, COUNT_H, bg);
             draw_count(fb, today, ink);
@@ -171,7 +172,7 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
         s_today = today; s_pct = pct;
         return;
     }
-    s_goal = goal; s_streak = streak; s_today = today; s_pct = pct; s_was_edit = s_edit;
+    s_goal = goal; s_streak = streak; s_best = best; s_today = today; s_pct = pct; s_was_edit = s_edit;
     s_fixed = (u8)fixed;
 
     GfxFbClear(fb, bg);
@@ -198,6 +199,12 @@ static void goal_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
     t[n] = 0;
     GfxDrawText(fb, mf, TEXT_X, 104, t, ink);
     GfxDrawText(fb, sf, TEXT_X, 132, "streak", dim);
+    if (best <= streak) return;                      /* this one is the longest */
+    n = 0;
+    for (const char *p = "best "; *p; ) t[n++] = *p++;
+    n += u2s(t + n, best);
+    t[n] = 0;
+    GfxDrawText(fb, sf, TEXT_X + GfxTextWidth(sf, "streak") + 14, 132, t, dim);
 }
 
 #define FRAME_MS 33u
@@ -209,7 +216,8 @@ static int goal_tick(u32 now)
     editing();                                       /* closes it when it is time */
     s_tick_ms = now;
     if (!s_edit && !was && now - last_ms < FRAME_MS) return 0;
-    u32 k = g_stats.today * 31u + stats_goal() * 7u + (u32)stats_goal_fixed() + stats_streak() * 65537u;
+    u32 k = g_stats.today * 31u + stats_goal() * 7u + (u32)stats_goal_fixed() + stats_streak() * 65537u
+          + stats_streak_best() * 257u;
     if (k == shown && s_edit == was) return 0;
     shown = k; was = s_edit; last_ms = now;
     return 1;

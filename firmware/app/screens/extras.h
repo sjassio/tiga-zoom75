@@ -36,8 +36,26 @@ extern const ExtraPage page_goal, page_pet, page_combo, page_game;
 
 /* Screensaver (saver.c): drawn over the clock page or the daily goal when nobody types. */
 extern volatile u8 g_saver;                 /* SAVER_*; host-pokeable */
-enum { SAVER_PENGUIN, SAVER_OFF, SAVER_COUNT };
 #define SAVER_IDLE_MS 60000u
+#ifdef CUSTOM_SAVER
+/* `make CUSTOM_SAVER=folder` adds a screensaver of your own from the .c files in that
+ * folder. One of them defines this. */
+typedef struct {
+    const char *name;                       /* on the settings page */
+    GfxColor (*back)(GfxColor bg);          /* the colour behind it; bg: the one from the settings */
+    void (*start)(void);
+    int  (*tick)(void);                     /* 1: draw again */
+    void (*draw)(GfxFb *fb, GfxColor ink, GfxColor bg, int full);
+} CustomSaver;
+extern const CustomSaver custom_saver;
+enum { SAVER_PENGUIN, SAVER_OFF, SAVER_CUSTOM, SAVER_COUNT };
+static inline int saver_on(void) { return g_saver != SAVER_OFF; }
+static inline GfxColor saver_back(GfxColor bg) { return g_saver == SAVER_CUSTOM ? custom_saver.back(bg) : bg; }
+#else
+enum { SAVER_PENGUIN, SAVER_OFF, SAVER_COUNT };
+static inline int saver_on(void) { return g_saver < SAVER_OFF; }
+static inline GfxColor saver_back(GfxColor bg) { return bg; }
+#endif
 void saver_start(void);
 int  saver_tick(void);
 void saver_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full);

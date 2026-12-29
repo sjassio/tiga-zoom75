@@ -10,7 +10,11 @@
  * places where an actor was or is are painted again. To remove a scene, delete
  * its functions and its line in SCENES. */
 
+#ifdef CUSTOM_SAVER
+volatile u8 g_saver __attribute__((used)) = SAVER_CUSTOM;
+#else
 volatile u8 g_saver __attribute__((used)) = SAVER_PENGUIN;
+#endif
 
 #define FRAME_MS  33u
 #define ICE_Y     150             /* the ground */
@@ -338,6 +342,9 @@ static void begin(void)
 
 void saver_start(void)
 {
+#ifdef CUSTOM_SAVER
+    custom_saver.start();                        /* both: the setting can change meanwhile */
+#endif
     static u8 again;                             /* another one than last time */
     if (again) s_scene = (u8)((s_scene + 1) % SCENE_COUNT);
     again = 1;
@@ -347,6 +354,9 @@ void saver_start(void)
 
 int saver_tick(void)
 {
+#ifdef CUSTOM_SAVER
+    if (g_saver == SAVER_CUSTOM) return custom_saver.tick();
+#endif
     u32 now = fr_millis();
     if (now - s_ms < FRAME_MS) return 0;
     s_ms = now;
@@ -439,6 +449,9 @@ static void paint(GfxFb *fb, GfxColor ink, GfxColor bg)
 
 void saver_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
 {
+#ifdef CUSTOM_SAVER
+    if (g_saver == SAVER_CUSTOM) { custom_saver.draw(fb, ink, bg, full); return; }
+#endif
     static Box was[ACTORS];                      /* where they were drawn */
     if (s_new) { s_new = 0; full = 1; }
     if (full) paint(fb, ink, bg);

@@ -10,6 +10,8 @@
 #   make BOARD=zoom75tiga # build just that one
 #   make BOARD=X upload   # flash that one
 #   make clean            # wipe build/ for all boards
+#   make CUSTOM_SAVER=../my-saver   # add a screensaver of your own (CustomSaver in
+#                         # app/screens/extras.h); goes to build/<board>-custom/
 #
 # Shared toolchain — used by both per-board firmware builds and the
 # board-independent emu/ui-test build below.
@@ -50,7 +52,7 @@ upload scan:
 else
 # ─── Per-board build (BOARD is set) ───
 BOARD_DIR := sdk/boards/$(BOARD)
-BUILD     := build/$(BOARD)
+BUILD     := build/$(BOARD)$(if $(CUSTOM_SAVER),-custom)
 
 ifeq ($(wildcard $(BOARD_DIR)/board.h),)
 $(error Unknown BOARD '$(BOARD)': $(BOARD_DIR)/board.h not found. Available: $(BOARDS))
@@ -93,6 +95,14 @@ OBJS := \
     $(patsubst %.c,$(BUILD)/%.o,$(SRCS_C)) \
     $(patsubst %.s,$(BUILD)/%.o,$(SRCS_S))
 
+ifneq ($(CUSTOM_SAVER),)
+ifeq ($(wildcard $(CUSTOM_SAVER)/*.c),)
+$(error CUSTOM_SAVER: no .c files in '$(CUSTOM_SAVER)')
+endif
+CFLAGS += -DCUSTOM_SAVER -Iapp/screens
+OBJS   += $(patsubst $(CUSTOM_SAVER)/%.c,$(BUILD)/custom_saver/%.o,$(wildcard $(CUSTOM_SAVER)/*.c))
+endif
+
 DEPS := $(OBJS:.o=.d)
 
 TARGET_ELF := $(BUILD)/meletricks.elf
@@ -118,6 +128,10 @@ $(TARGET_BIN): $(TARGET_ELF)
 $(TARGET_ELF): $(OBJS)
 	@mkdir -p $(dir $@)
 	$(LD) $(LDFLAGS) $^ -o $@
+
+$(BUILD)/custom_saver/%.o: $(CUSTOM_SAVER)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)

@@ -80,6 +80,7 @@ numbers; on the keyboard they look the same.
   - [The pages](#the-pages)
   - [Keys at a glance](#keys-at-a-glance)
   - [Settings on the keyboard](#settings-on-the-keyboard)
+  - [Your own logo as screensaver](#your-own-logo-as-screensaver)
   - [The Mac app (optional)](#the-mac-app-optional)
   - [Confirm a new load on the keyboard](#confirm-a-new-load-on-the-keyboard)
   - [After switching the keyboard off](#after-switching-the-keyboard-off)
@@ -179,7 +180,8 @@ app are not part of it.
 ## Install (first time)
 
 You need a Mac (macOS 12 or newer) with Bluetooth, and the keyboard switched on
-and near the Mac. You do **not** need Homebrew, Xcode or any developer tools.
+and near the Mac. You do **not** need Homebrew, Xcode or any developer tools
+(only for [your own logo](#your-own-logo-as-screensaver)).
 
 ### Option A: double-click (easiest)
 
@@ -290,7 +292,7 @@ Go to the **Settings** page (Fn+PgUp twice from the clock) and press
 | **Pages** | Space opens a list to switch each page on or off. The clock and the settings always stay |
 | **Daily goal** | Auto (the average of your past days), or 1.000 to 30.000 keys |
 | **Pet** | Dog, Cat, Penguin, Maltese |
-| **Screensaver** | Penguin, Off |
+| **Screensaver** | Penguin, Off, and [your own logo](#your-own-logo-as-screensaver) if you added one |
 | **Screen off** | Never, or after 1, 2, 5 or 10 minutes without typing |
 
 Changes apply at once. Close the list with **Esc**, or with Space on **Done**.
@@ -328,6 +330,58 @@ After a load the screen also goes back to the page you were on, unless the keybo
 was switched off before it: then it starts on the clock.
 Each keyboard has its own backup (the Dyna's is `backup-zoomtkldyna.txt`), so
 one never gets the other's settings or stats.
+
+### Your own logo as screensaver
+
+The installer can add your logo as an extra screensaver. **Settings > Screensaver** then
+offers Penguin, Logo and Off. If this screen was on your keyboard before, your old choice
+stays: pick Logo there once. The logo fades in, stays ten
+seconds, fades out and starts again. It works on the Zoom75 TIGA and the Zoom TKL Dyna.
+
+1. Install the tools that build the firmware, once. This is the only part of the project
+   that needs [Homebrew](https://brew.sh):
+
+   ```bash
+   xcode-select --install
+   ```
+
+   ```bash
+   brew install arm-none-eabi-gcc
+   ```
+
+2. Make the folder for it:
+
+   ```bash
+   mkdir -p "$HOME/Library/Application Support/Tiga/custom-saver"
+   ```
+
+3. Put your logo in that folder as `logo.png`.
+4. Run the installer, in the way you did [the first time](#install-first-time).
+
+From then on every run of the installer adds your logo by itself, and **Load Tiga Screen**
+and the Mac app load it. After changing the logo, run the installer again. To go back to
+the penguin only, remove the `custom-saver` folder and run the installer.
+
+**What the logo must be**
+
+| | |
+|---|---|
+| **File** | A PNG called `logo.png`. Export an SVG or a JPG as PNG first |
+| **Size** | The screen is 320 x 172 pixels, wider than it is high. 280 x 140 or smaller looks best. The logo is shown in the middle at its own size. A bigger one is made smaller to fit, a small one is not enlarged |
+| **Edge** | The outer 3 pixels of the screen stay empty, so keep some room around a logo that fills the screen |
+| **Background** | Transparent: you see the **Background** colour of the settings behind it, so pick a logo that stands out against that. Not transparent: if all four corners have the same colour, that colour fills the whole screen |
+| **Colours** | Any, reduced to 256. Fine for a logo; a photo or a soft gradient can show bands |
+| **Detail** | Thin lines and small text disappear at this size. Leave a slogan out |
+| **Animation** | Not from the file: of an animated PNG only the first picture is used |
+| **File size** | Does not matter. On the keyboard it takes one byte per pixel, 55 KB at most, which makes loading a little longer |
+
+If something is wrong with the logo or the build, the installer says so and changes
+nothing. Your logo stays on your Mac and on your keyboard: the build happens in a temporary
+folder and nothing is uploaded. Use only a logo you may use. `install.sh --uninstall`
+also removes the `custom-saver` folder, so keep the original somewhere else.
+
+For an animation of your own, put `.c` files in the folder instead of a `logo.png`; see
+[For developers](#for-developers).
 
 ### Stats saved on the keyboard
 
@@ -540,6 +594,15 @@ The daily goal, pet, combo and game each have their own file,
 that line and the file (and its name in `extras.h`). To add one, do the reverse.
 The screensaver is `saver.c`. The animals are drawn by `tools/gen_animals.py`, which
 writes `animal_art.c`; give it a second file name to get a picture of all of them.
+
+To add a screensaver of your own next to the penguin without changing these files, put
+its `.c` files in a folder anywhere and run `make CUSTOM_SAVER=/path/to/folder` in
+`firmware/`. One of them defines `custom_saver` (see `CustomSaver` in `extras.h`). The
+build goes to `build/<board>-custom/`; the settings page then offers it as well, and it
+is the default. A plain `make` never contains it. `install.sh` does the same with the
+`.c` and `.h` files in `~/Library/Application Support/Tiga/custom-saver`.
+`tools/make_custom_saver.py` makes such a file from a PNG, and is a good example to start
+from.
 
 See [firmware/README.md](firmware/README.md) for how meletricks works.
 

@@ -45,8 +45,10 @@ extern volatile save_info_t g_save_info;
 
 void stats_save_load(void);           /* once, at start-up: newest record -> g_stats */
 void stats_save_tick(u32 last_key_ms);   /* once per loop */
-void stats_save_now(void);            /* right away, if there is anything new: before
-                                       * another screen is loaded over this one. Main
-                                       * loop only; leaves the 15 minutes as they are */
+int  stats_save_now(void);            /* right away, if there is anything new: before
+                                       * another screen is loaded over this one, and
+                                       * from the settings. 1 = what is in g_stats is in
+                                       * flash now. Main loop only; leaves the 15
+                                       * minutes as they are */
 
 #endif

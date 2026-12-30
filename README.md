@@ -294,6 +294,7 @@ Go to the **Settings** page (Fn+PgUp twice from the clock) and press
 | **Pet** | Dog, Cat, Penguin, Maltese |
 | **Screensaver** | Penguin, Off, and [your own logo](#your-own-logo-as-screensaver) if you added one |
 | **Screen off** | Never, or after 1, 2, 5 or 10 minutes without typing |
+| **Save stats** | Not a setting: Space [saves your typing stats](#stats-saved-on-the-keyboard) now. Do this before you switch the keyboard off |
 
 Changes apply at once. Close the list with **Esc**, or with Space on **Done**.
 
@@ -389,8 +390,11 @@ Every 15 minutes, if you typed anything, the screen saves your typing stats in
 the display's own flash memory, 3 seconds or more after your last key. After
 switching the keyboard off and loading the screen again they are back, also
 without the Mac app. It also saves them the moment you press Fn+Enter to [allow a new
-load](#confirm-a-new-load-on-the-keyboard), so a load loses next to nothing. Switching off loses at most what was typed since the last
-save. The last 60 minutes and the 1-hour average WPM are not saved.
+load](#confirm-a-new-load-on-the-keyboard), so a load loses next to nothing.
+Switching off loses at most what was typed since the last save. To lose nothing, first
+save them yourself: open the [settings](#settings-on-the-keyboard), press ↑ twice to go
+to **Save stats**, and press Space. It says **Saved** when it is done, or **Failed** (try
+again). **Not possible** means that the screen cannot save on this keyboard. The last 60 minutes and the 1-hour average WPM are not saved.
 
 - It uses 8 KB in an empty part of the flash, far above the original firmware and
   its pictures, and writes nowhere else. If anything else is stored there, the

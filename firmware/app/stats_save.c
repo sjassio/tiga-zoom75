@@ -174,15 +174,15 @@ static int find_page(void)
     return SAVE_FAILED;                             /* the erase did not work */
 }
 
-void stats_save_now(void)
+int stats_save_now(void)
 {
-    if (g_save_info.state != SAVE_READY || g_stats.magic != STATS_MAGIC) return;
+    if (g_save_info.state != SAVE_READY || g_stats.magic != STATS_MAGIC) return 0;
 
     memset(&s_rec, 0, sizeof s_rec);
     stats_copy(s_rec.data);
-    if (!differs(s_rec.data, s_saved, sizeof s_saved)) return;      /* nothing new */
+    if (!differs(s_rec.data, s_saved, sizeof s_saved)) return 1;    /* nothing new */
     u32 state = (u32)find_page();
-    if (state != SAVE_READY) { g_save_info.state = state; return; }
+    if (state != SAVE_READY) { g_save_info.state = state; return 0; }
 
     s_rec.magic = SAVE_MAGIC;
     s_rec.seq   = g_save_info.saves + 1u;
@@ -192,13 +192,14 @@ void stats_save_now(void)
     page_read(s_slot, &s_check);
     if (differs(&s_check, &s_rec, sizeof s_rec)) {
         if (++s_fails >= MAX_FAILS) g_save_info.state = SAVE_FAILED;
-        return;                                     /* next time, in the next free page */
+        return 0;                                   /* next time, in the next free page */
     }
     s_fails = 0;
     s_newest = s_slot;
     s_slot = (s_slot + 1u) % SLOTS;
     g_save_info.saves = s_rec.seq;
     memcpy(s_saved, s_rec.data, sizeof s_saved);
+    return 1;
 }
 
 void stats_save_tick(u32 last_key_ms)
@@ -211,6 +212,6 @@ void stats_save_tick(u32 last_key_ms)
 
 #else
 void stats_save_load(void) { }
-void stats_save_now(void) { }
+int  stats_save_now(void) { return g_save_info.state == SAVE_READY; }
 void stats_save_tick(u32 last_key_ms) { (void)last_key_ms; }
 #endif

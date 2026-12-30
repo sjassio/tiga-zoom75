@@ -9,6 +9,7 @@
 #include "timer.h"         /* fr_millis */
 #include "color_pick.h"
 #include "load_guard.h"
+#include "stats_save.h"
 #include "extras.h"         /* the extra pages, one file each */
 
 /* Clock screen (landing screen).
@@ -336,13 +337,13 @@ volatile u8 g_type_echo __attribute__((used)) = 1;   /* host-pokeable */
 volatile u8 g_wpm_avg_hours __attribute__((used)) = 1;
 
 /* The rows, in the order of the list: how it looks, typing, the pages, and
- * the screen when nobody types. */
+ * the screen when nobody types. Then what is not a setting but something to do. */
 enum {
     ROW_TEXT, ROW_BACK, ROW_CLOCK,
     ROW_LAYOUT, ROW_ECHO, ROW_FADE, ROW_WPM,
     ROW_PAGES, ROW_GOAL, ROW_PET,
     ROW_SAVER, ROW_SLEEP,
-    ROW_DONE, SET_ROWS
+    ROW_SAVE, ROW_DONE, SET_ROWS
 };
 #define SET_VISIBLE 5       /* rows that fit above the hint; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
@@ -457,6 +458,10 @@ static int set_duration_idx(void)
     return -1;
 }
 
+/* "Save stats": what came of it, until another row is chosen. */
+enum { SAVE_ASK, SAVE_DONE, SAVE_ERROR };
+static u8 s_save_shown;
+
 static const char *set_value(int row)
 {
     static const char *const LAYOUT[] = {
@@ -482,6 +487,9 @@ static const char *set_value(int row)
         for (const char *k = " keys"; *k; k++) goal[i++] = *k;
         goal[i] = 0;
         return goal;
+    case ROW_SAVE:                       /* stats_save.h: when it cannot */
+        if (g_save_info.state != SAVE_READY) return "Not possible";
+        return s_save_shown == SAVE_DONE ? "Saved" : s_save_shown == SAVE_ERROR ? "Failed" : "";
     case ROW_PET: return PET[g_pet < PET_COUNT ? g_pet : 0];
     case ROW_SAVER:
 #ifdef CUSTOM_SAVER
@@ -535,6 +543,7 @@ static u32 s_set_last_ms;
 void neon_settings_enter(void)
 {
     s_set_active = 1; s_set_sel = 0; s_picking = 0; s_pages_open = 0; s_set_last_ms = fr_millis();
+    s_save_shown = SAVE_ASK;
     g_type_flash = 0;
     neon_redraw();
 }
@@ -591,6 +600,10 @@ void neon_settings_press(void)
         color_pick_open(s_set_sel == ROW_BACK, g_clock_fg, g_clock_bg);
         s_picking = 1;
         neon_redraw();
+    } else if (!s_pages_open && s_set_sel == ROW_SAVE) {
+        s_set_last_ms = fr_millis();
+        s_save_shown = stats_save_now() ? SAVE_DONE : SAVE_ERROR;
+        neon_redraw();
     } else {
         neon_settings_change(+1);
     }
@@ -602,6 +615,7 @@ void neon_settings_move(int dir)
     u8 *sel = s_pages_open ? &s_pages_sel : &s_set_sel;
     int rows = s_pages_open ? TOGGLE_COUNT + 1 : SET_ROWS;
     *sel = (u8)((*sel + (dir > 0 ? 1 : rows - 1)) % rows);
+    s_save_shown = SAVE_ASK;
     neon_redraw();
 }
 
@@ -701,6 +715,7 @@ static const char *set_hint(void)
     case ROW_TEXT:
     case ROW_BACK:  return HINT_UPDOWN " choose    " HINT_SIDES " change    Space  more";
     case ROW_PAGES: return HINT_UPDOWN " choose    Space  open    Esc  back";
+    case ROW_SAVE:  return HINT_UPDOWN " choose    Space  save now    Esc  back";
     case ROW_DONE:  return HINT_UPDOWN " choose    Space  close";
     default:        return HINT_UPDOWN " choose    " HINT_SIDES " change    Esc  back";
     }
@@ -714,7 +729,8 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
         [ROW_LAYOUT] = "Keyboard", [ROW_ECHO] = "Show keys", [ROW_FADE] = "Key fade",
         [ROW_WPM] = "WPM average",
         [ROW_PAGES] = "Pages", [ROW_GOAL] = "Daily goal", [ROW_PET] = "Pet",
-        [ROW_SAVER] = "Screensaver", [ROW_SLEEP] = "Screen off", [ROW_DONE] = "Done",
+        [ROW_SAVER] = "Screensaver", [ROW_SLEEP] = "Screen off",
+        [ROW_SAVE] = "Save stats", [ROW_DONE] = "Done",
     };
     const GfxFont *f = &SET_FONT;
     const int rh = 27;                   /* leaves a few pixels free at the edges */

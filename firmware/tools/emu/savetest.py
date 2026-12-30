@@ -306,6 +306,37 @@ def test(path):
     k.tick(2)
     assert chip.writes == 2 and Keyboard(path, chip).today == 600
 
+    # Settings > Save stats: Fn+Enter, twice Up (past Done), Space
+    def save_row(chip):
+        k = Keyboard(path, chip)
+        k.type(700)
+        k.uc.mem_write(k.syms["g_page"], b"\2")
+        k.fn("neon_settings_enter")
+        assert k.fn("neon_settings_active") == 1
+        for _ in range(2):
+            k.fn("neon_settings_move", 0xFFFFFFFF)
+        k.fn("neon_settings_change", 1)         # the arrows only choose
+        assert chip.writes == 0
+        k.fn("neon_settings_press")
+        return k
+    chip = Chip()
+    k = save_row(chip)
+    assert chip.writes == 1 and Keyboard(path, chip).today == 700
+    assert k.fn("stats_save_now") == 1 and chip.writes == 1     # nothing new: is saved
+    k.type(701)
+    k.tick(14)                          # the 15 minutes go on as they were
+    assert chip.writes == 1
+    k.tick(1)
+    assert chip.writes == 2
+    chip = Chip()
+    chip.stuck = True
+    k = save_row(chip)
+    assert k.fn("stats_save_now") == 0 and chip.writes == 0
+    chip = Chip()
+    chip.mem[SECTOR:SECTOR + 4] = b"HPLX"
+    before = bytes(chip.mem)
+    assert save_row(chip).fn("stats_save_now") == 0 and chip.mem == before
+
     # not for a no, a yes that came too soon, or when there is nothing new
     for yes, ms, today in ((0, 0, 500), (1, -900, 500), (1, 0, 0)):
         chip = Chip()

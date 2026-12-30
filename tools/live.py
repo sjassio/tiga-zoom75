@@ -112,5 +112,21 @@ async def flash_is_newer(client, blob, syms):
     return found[0] != 0 and found >= ours
 
 
+async def bluetooth_notes(client, syms):
+    """What the screen had to do to stay findable (g_ble_info, firmware/app/ble_keep.h)
+    since it was loaded, as one line for the log. None for a build without it."""
+    if "g_ble_info" not in syms:
+        return None
+    state, last, started, closed, resets, at, now = struct.unpack(
+        "<BBHHHII", await read16(client, syms["g_ble_info"][0]))
+    if state != 1:
+        return "bluetooth check: not available on this keyboard"
+    line = (f"bluetooth check: on, {now} min; started again {started}x, "
+            f"idle connection closed {closed}x, Fn+Del {resets}x")
+    if last:
+        line += f"; last: {'started again' if last == 1 else 'closed'}, {now - at} min ago"
+    return line
+
+
 def is_stats(blob):
     return len(blob) >= STATS_MIN and struct.unpack_from("<I", blob)[0] == STATS_MAGIC

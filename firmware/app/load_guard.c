@@ -3,6 +3,7 @@
 #include "timer.h"          /* fr_millis */
 #include "stats.h"
 #include "stats_save.h"
+#include "ble_keep.h"
 #include "screens/extras.h"   /* g_saver, g_pet */
 #include "board.h"
 
@@ -84,6 +85,7 @@ static const rule_t RULES[] = {
     { &g_stats, sizeof(stats_t), K_STATS, 0 },
     { &g_vars_magic,    4, K_READ, 0 },
     { &g_save_info, sizeof(save_info_t), K_READ, 0 },
+    { &g_ble_info, sizeof(ble_info_t), K_READ, 0 },
 #ifdef FW_TICK_HOOK
     { (const volatile void *)FW_TICK_HOOK, 16, K_READ, 0 },   /* "is it running?" */
 #endif
@@ -127,6 +129,7 @@ static volatile u8  s_new;          /* the question still has to come up */
 static volatile u32 s_since;        /* when s_state began */
 static volatile u8  s_refused;      /* s_refused_ms is valid */
 static volatile u32 s_refused_ms;
+static volatile u32 s_heard_ms;     /* last message over the connection */
 
 #define REPLY_MAX 64u
 static u8  s_reply[REPLY_MAX];
@@ -201,6 +204,7 @@ static void closed_command(const u8 *d, u32 len)
 
 __attribute__((used)) static u32 guard_handler(gatt_msg_t *m)
 {
+    s_heard_ms = fr_millis();
     if (m->type == MSG_LINK_CREATE || m->type == MSG_LINK_LOST) {
         if (m->conn == s_conn) {
             if (s_state == ST_ASKING) refuse(ST_CLOSED);     /* gone without an answer */
@@ -288,6 +292,14 @@ int guard_poll(void)
 }
 
 int guard_asking(void) { return s_state == ST_ASKING; }
+
+u32 guard_link_quiet_ms(void)
+{
+    expire();
+    if (!s_stock || s_state == ST_ASKING || s_state == ST_OPEN) return 0;
+    u32 heard = s_heard_ms;             /* before the clock: it can change in between */
+    return fr_millis() - heard;
+}
 
 u32 guard_seconds_left(void)
 {

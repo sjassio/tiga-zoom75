@@ -17,7 +17,7 @@ from bleak import BleakClient
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from display import find_display, take_board_arg  # noqa: E402
-from live import is_stats, read16, running, symbols  # noqa: E402
+from live import bluetooth_notes, is_stats, read16, running, symbols  # noqa: E402
 from tiga_paths import backup, loaded_elf  # noqa: E402
 
 VARS = {"g_kbd_layout": "B", "g_clock_fg": "H", "g_clock_bg": "H", "g_clock_12h": "B",
@@ -56,6 +56,9 @@ async def main(board):
             for off in range(0, stats_size, 16):
                 stats += await read16(client, syms["g_stats"][0] + off)
             stats = stats[:stats_size]
+        notes = await bluetooth_notes(client, syms)
+    if notes:
+        print(notes)
     if any(out.get(k, 0) > lim for k, lim in LIMIT.items()):
         print(f"out of range {out}")
         print("vars none")

@@ -4,6 +4,7 @@
 #include "stats.h"
 #include "stats_save.h"
 #include "load_guard.h"
+#include "ble_keep.h"
 #include "firmware.h"
 #include "widget_life.h"
 #include "widget_statusbar.h"
@@ -174,9 +175,9 @@ static void screen_toggle_tick(void)
     u32 now = fr_millis();
     if (val == 2u) {
         s_woke_while_off = 0;
-        if (!(s_asleep && s_forced_off)) screen_off(now);
+        if (!(s_asleep && s_forced_off)) { screen_off(now); ble_keep_reset(); }
     } else if (val == 1u) {
-        if (s_asleep) screen_on(now);
+        if (s_asleep) { screen_on(now); ble_keep_reset(); }
         /* The focus timer woke the screen while it was switched
          * off with Fn+Del. The keyboard still thinks the screen is off and
          * sends no keys, so Esc cannot reach us: this Fn+Del ("on") is the
@@ -626,6 +627,7 @@ FR_SETUP void app_setup(void)
     GfxNavTo(&s_main);
     GfxNavTo(&s_neon_scr);
     guard_install();
+    ble_keep_install();
     stats_save_load();
 }
 
@@ -659,6 +661,7 @@ FR_TASK(app_loop, 0x80000)
     handle_input();
     stats_save_tick(s_last_activity_ms);
     sleep_tick();
+    ble_keep_tick();
     if (!s_asleep) {
         wpm_history_tick();
         GfxTick();

@@ -507,7 +507,14 @@ is probably connected to the screen, which seems to hide it:
 
 1. Quit or disconnect everything that may use the screen: the **Tiga Display**
    app, a web tool in Chrome, or an app on your phone.
-2. Switch the keyboard off and on, and run **Load Tiga Screen** again right away.
+2. Press Fn+Del twice (screen off and on), wait ten seconds and search again. This
+   closes a connection that nobody uses and makes the screen findable again.
+3. Switch the keyboard off and on, and run **Load Tiga Screen** again right away.
+
+The screen also checks its own Bluetooth: it starts it again when it has stopped, and
+closes a connection that did nothing for ten minutes. A load or a backup of your stats
+that is going on is never cut off. What it had to do is in the log, on the line
+`bluetooth check:`.
 
 **"Refused, nothing was written".** The firmware is not the build for this
 keyboard, or the keyboard's own firmware is a version that no build fits yet. `bash
@@ -620,6 +627,9 @@ a keyboard, with `python3 tools/emu/guardtest.py build/zoom*/meletricks.elf` in
 Saving the stats is `firmware/app/stats_save.c`, the only code that writes to flash.
 Test it the same way, on a made-up flash chip with power cuts, with `python3
 tools/emu/savetest.py build/zoom*/meletricks.elf`. Do that after every change to it.
+
+Staying findable over Bluetooth is `firmware/app/ble_keep.c`. Test it the same way with
+`python3 tools/emu/blekeeptest.py build/zoom*/meletricks.elf`.
 
 **Mac app.** Needs the Xcode Command Line Tools (`xcode-select --install`).
 

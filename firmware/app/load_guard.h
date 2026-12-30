@@ -26,6 +26,8 @@ void guard_install(void);       /* once, at start-up */
 int  guard_poll(void);          /* 1 once, when the question must come up */
 int  guard_asking(void);        /* the question is up */
 u32  guard_seconds_left(void);
+u32  guard_link_quiet_ms(void); /* how long nothing came in over the connection. 0 while
+                                 * a load is asked for or allowed, and when we cannot tell */
 void guard_answer(int yes);
 void guard_screen_off(void);    /* cannot ask: the keyboard sends no keys now */
 

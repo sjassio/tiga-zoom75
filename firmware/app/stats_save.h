@@ -19,7 +19,9 @@
 #define SAVE_SECTOR      0x1000u
 #define SAVE_SECTORS     2u
 #define SAVE_PAGE        0x100u
-#define SAVE_EVERY_MS    900000u       /* a save every 15 minutes at most */
+#define SAVE_IDLE_MS     60000u        /* save once nobody has typed for this long, as long as
+                                        * the screensaver waits */
+#define SAVE_EVERY_MS    900000u       /* typing on without such a pause: every 15 minutes, */
 #define SAVE_QUIET_MS    3000u         /* and only this long after the last key: the
                                         * display cannot take in keys during an erase */
 
@@ -47,6 +49,6 @@ void stats_save_load(void);           /* once, at start-up: newest record -> g_s
 void stats_save_tick(u32 last_key_ms);   /* once per loop */
 void stats_save_now(void);            /* right away, if there is anything new: before
                                        * another screen is loaded over this one. Main
-                                       * loop only; leaves the 15 minutes as they are */
+                                       * loop only */
 
 #endif

@@ -385,18 +385,22 @@ For an animation of your own, put `.c` files in the folder instead of a `logo.pn
 
 ### Stats saved on the keyboard
 
-Every 15 minutes, if you typed anything, the screen saves your typing stats in
-the display's own flash memory, 3 seconds or more after your last key. After
+When you have not typed for a minute, the screen saves your typing stats in the
+display's own flash memory, if anything changed. That is also when the screensaver
+starts, but it works on every page and with the screensaver off. If you type on
+without such a pause, it saves every 15 minutes, in a gap of 3 seconds. After
 switching the keyboard off and loading the screen again they are back, also
 without the Mac app. It also saves them the moment you press Fn+Enter to [allow a new
-load](#confirm-a-new-load-on-the-keyboard), so a load loses next to nothing. Switching off loses at most what was typed since the last
-save. The last 60 minutes and the 1-hour average WPM are not saved.
+load](#confirm-a-new-load-on-the-keyboard), so a load loses next to nothing.
+Switching off loses only what was typed since the last save, so wait a minute after
+typing and nothing is lost. The last 60 minutes and the 1-hour average WPM are not
+saved.
 
 - It uses 8 KB in an empty part of the flash, far above the original firmware and
   its pictures, and writes nowhere else. If anything else is stored there, the
   screen leaves it alone and does not save.
-- The saves take turns over 32 places, so each part is erased about once per 8
-  hours of typing.
+- The saves take turns over 32 places, so each part is erased only once per 32
+  saves.
 - What is saved are the counters of the stats page, never which keys you pressed.
 - `bash install.sh --check` shows whether there is room on your keyboard. It only
   reads.

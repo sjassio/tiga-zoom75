@@ -387,12 +387,14 @@ For an animation of your own, put `.c` files in the folder instead of a `logo.pn
 
 When you have not typed for a minute, the screen saves your typing stats in the
 display's own flash memory, if anything changed. That is also when the screensaver
-starts, but it works on every page and with the screensaver off. After
+starts, but it works on every page and with the screensaver off. If you type on
+without such a pause, it saves every 15 minutes, in a gap of 3 seconds. After
 switching the keyboard off and loading the screen again they are back, also
 without the Mac app. It also saves them the moment you press Fn+Enter to [allow a new
 load](#confirm-a-new-load-on-the-keyboard), so a load loses next to nothing.
-Switching off loses only what was typed since the last pause of a minute, so wait a
-minute after typing and nothing is lost. The last 60 minutes and the 1-hour average WPM are not saved.
+Switching off loses only what was typed since the last save, so wait a minute after
+typing and nothing is lost. The last 60 minutes and the 1-hour average WPM are not
+saved.
 
 - It uses 8 KB in an empty part of the flash, far above the original firmware and
   its pictures, and writes nowhere else. If anything else is stored there, the

@@ -160,14 +160,12 @@ def test(path):
     guard_state = min(states, key=lambda a: abs(a - conn))  # load_guard.c's, not another file's
     random.seed(1)
 
-    # empty chip: starts clean; not while typing however long, only after a minute
-    # without a key, and once per pause
+    # empty chip: starts clean; saves after a minute without a key, once per pause
     chip = Chip()
     k = Keyboard(path, chip)
     assert k.state == READY and k.today == 0
     k.type(100)
-    for _ in range(120):
-        k.tick(1, since_key=1000)
+    k.tick(1, since_key=1000)
     k.tick(since_key=MINUTE - 10)
     assert chip.writes == 0
     k.tick()
@@ -180,6 +178,14 @@ def test(path):
     assert chip.writes == 2
     k.tick(60)
     assert chip.writes == 2, "saved again with nothing new"
+    # typing on without a pause: every 15 minutes, never right after a key. They
+    # count from the pause, however long that was
+    for n in range(1, 46):
+        k.type(1000 + n)
+        k.tick(1, since_key=1000)
+        assert chip.writes == 2 + (n - 1) // 15, n
+        k.tick(since_key=4000)
+        assert chip.writes == 2 + n // 15, n
 
     # comes back after a power cycle, every byte of it
     chip = Chip()

@@ -20,7 +20,9 @@
 #define SAVE_SECTORS     2u
 #define SAVE_PAGE        0x100u
 #define SAVE_IDLE_MS     60000u        /* save once nobody has typed for this long, as long as
-                                        * the screensaver waits. Never while typing: the
+                                        * the screensaver waits */
+#define SAVE_EVERY_MS    900000u       /* typing on without such a pause: every 15 minutes, */
+#define SAVE_QUIET_MS    3000u         /* and only this long after the last key: the
                                         * display cannot take in keys during an erase */
 
 enum {

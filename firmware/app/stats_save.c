@@ -34,6 +34,7 @@ extern void CPU_SR_Restore(u32 sr);
 static record_t s_rec, s_check;
 static u32 s_slot;          /* where the next record goes */
 static u32 s_newest = SLOTS;   /* where the newest record is; SLOTS = there is none */
+static u32 s_last_ms;       /* last save while typing, or the end of the last pause */
 static u32 s_idle_key;      /* the last key before the pause that was already handled */
 static u32 s_fails;
 static u8  s_saved[sizeof(stats_t)];     /* what the newest record holds */
@@ -124,6 +125,7 @@ static int differs(const void *a, const void *b, u32 n)
 void stats_save_load(void)
 {
     u32 best = 0, best_slot = 0;
+    s_last_ms = fr_millis();
     stats_copy(s_saved);
     for (u32 i = 0; i < SLOTS; i++) {
         page_read(i, &s_check);
@@ -202,8 +204,15 @@ void stats_save_now(void)
 
 void stats_save_tick(u32 last_key_ms)
 {
-    if (last_key_ms == s_idle_key || fr_millis() - last_key_ms < SAVE_IDLE_MS) return;
-    s_idle_key = last_key_ms;                       /* once per pause */
+    u32 now = fr_millis(), quiet = now - last_key_ms;
+    if (quiet >= SAVE_IDLE_MS) {
+        s_last_ms = now;
+        if (last_key_ms == s_idle_key) return;      /* once per pause */
+        s_idle_key = last_key_ms;
+    } else {
+        if (now - s_last_ms < SAVE_EVERY_MS || quiet < SAVE_QUIET_MS) return;
+        s_last_ms = now;
+    }
     stats_save_now();
 }
 

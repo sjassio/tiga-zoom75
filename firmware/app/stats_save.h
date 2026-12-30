@@ -19,8 +19,8 @@
 #define SAVE_SECTOR      0x1000u
 #define SAVE_SECTORS     2u
 #define SAVE_PAGE        0x100u
-#define SAVE_EVERY_MS    900000u       /* a save every 15 minutes at most */
-#define SAVE_QUIET_MS    3000u         /* and only this long after the last key: the
+#define SAVE_IDLE_MS     60000u        /* save once nobody has typed for this long, as long as
+                                        * the screensaver waits. Never while typing: the
                                         * display cannot take in keys during an erase */
 
 enum {
@@ -45,10 +45,8 @@ extern volatile save_info_t g_save_info;
 
 void stats_save_load(void);           /* once, at start-up: newest record -> g_stats */
 void stats_save_tick(u32 last_key_ms);   /* once per loop */
-int  stats_save_now(void);            /* right away, if there is anything new: before
-                                       * another screen is loaded over this one, and
-                                       * from the settings. 1 = what is in g_stats is in
-                                       * flash now. Main loop only; leaves the 15
-                                       * minutes as they are */
+void stats_save_now(void);            /* right away, if there is anything new: before
+                                       * another screen is loaded over this one. Main
+                                       * loop only */
 
 #endif

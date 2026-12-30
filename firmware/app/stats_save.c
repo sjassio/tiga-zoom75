@@ -34,7 +34,7 @@ extern void CPU_SR_Restore(u32 sr);
 static record_t s_rec, s_check;
 static u32 s_slot;          /* where the next record goes */
 static u32 s_newest = SLOTS;   /* where the newest record is; SLOTS = there is none */
-static u32 s_last_ms;       /* last save, or the start */
+static u32 s_idle_key;      /* the last key before the pause that was already handled */
 static u32 s_fails;
 static u8  s_saved[sizeof(stats_t)];     /* what the newest record holds */
 
@@ -124,7 +124,6 @@ static int differs(const void *a, const void *b, u32 n)
 void stats_save_load(void)
 {
     u32 best = 0, best_slot = 0;
-    s_last_ms = fr_millis();
     stats_copy(s_saved);
     for (u32 i = 0; i < SLOTS; i++) {
         page_read(i, &s_check);
@@ -174,15 +173,15 @@ static int find_page(void)
     return SAVE_FAILED;                             /* the erase did not work */
 }
 
-int stats_save_now(void)
+void stats_save_now(void)
 {
-    if (g_save_info.state != SAVE_READY || g_stats.magic != STATS_MAGIC) return 0;
+    if (g_save_info.state != SAVE_READY || g_stats.magic != STATS_MAGIC) return;
 
     memset(&s_rec, 0, sizeof s_rec);
     stats_copy(s_rec.data);
-    if (!differs(s_rec.data, s_saved, sizeof s_saved)) return 1;    /* nothing new */
+    if (!differs(s_rec.data, s_saved, sizeof s_saved)) return;      /* nothing new */
     u32 state = (u32)find_page();
-    if (state != SAVE_READY) { g_save_info.state = state; return 0; }
+    if (state != SAVE_READY) { g_save_info.state = state; return; }
 
     s_rec.magic = SAVE_MAGIC;
     s_rec.seq   = g_save_info.saves + 1u;
@@ -192,26 +191,24 @@ int stats_save_now(void)
     page_read(s_slot, &s_check);
     if (differs(&s_check, &s_rec, sizeof s_rec)) {
         if (++s_fails >= MAX_FAILS) g_save_info.state = SAVE_FAILED;
-        return 0;                                   /* next time, in the next free page */
+        return;                                     /* next time, in the next free page */
     }
     s_fails = 0;
     s_newest = s_slot;
     s_slot = (s_slot + 1u) % SLOTS;
     g_save_info.saves = s_rec.seq;
     memcpy(s_saved, s_rec.data, sizeof s_saved);
-    return 1;
 }
 
 void stats_save_tick(u32 last_key_ms)
 {
-    u32 now = fr_millis();
-    if (now - s_last_ms < SAVE_EVERY_MS || now - last_key_ms < SAVE_QUIET_MS) return;
-    s_last_ms = now;
+    if (last_key_ms == s_idle_key || fr_millis() - last_key_ms < SAVE_IDLE_MS) return;
+    s_idle_key = last_key_ms;                       /* once per pause */
     stats_save_now();
 }
 
 #else
 void stats_save_load(void) { }
-int  stats_save_now(void) { return g_save_info.state == SAVE_READY; }
+void stats_save_now(void) { }
 void stats_save_tick(u32 last_key_ms) { (void)last_key_ms; }
 #endif

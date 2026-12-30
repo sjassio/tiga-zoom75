@@ -142,7 +142,7 @@ class Keyboard(Board):
     def state(self):
         return self.word(self.syms["g_save_info"])
 
-    def tick(self, minutes=0, since_key=5000):
+    def tick(self, minutes=0, since_key=MINUTE):
         self.ms += minutes * MINUTE
         self.fn("stats_save_tick", self.ms - since_key & 0xFFFFFFFF)
 
@@ -160,24 +160,26 @@ def test(path):
     guard_state = min(states, key=lambda a: abs(a - conn))  # load_guard.c's, not another file's
     random.seed(1)
 
-    # empty chip: starts clean; not before 15 minutes, not while typing, not twice
+    # empty chip: starts clean; not while typing however long, only after a minute
+    # without a key, and once per pause
     chip = Chip()
     k = Keyboard(path, chip)
     assert k.state == READY and k.today == 0
     k.type(100)
-    k.tick(14)
-    k.tick(1, since_key=1000)
+    for _ in range(120):
+        k.tick(1, since_key=1000)
+    k.tick(since_key=MINUTE - 10)
     assert chip.writes == 0
     k.tick()
     assert chip.writes == 1 and chip.erases == [0, 0]
-    k.tick(60)
-    assert chip.writes == 1, "saved again with nothing new"
-    k.type(150)
-    k.tick()
+    k.type(150)                         # changed without a key, in the same pause
+    for m in range(2, 60):
+        k.tick(1, since_key=m * MINUTE)
+    assert chip.writes == 1, "saved twice in one pause"
     k.tick(1)
-    k.type(151)
-    k.tick(13)
-    assert chip.writes <= 2
+    assert chip.writes == 2
+    k.tick(60)
+    assert chip.writes == 2, "saved again with nothing new"
 
     # comes back after a power cycle, every byte of it
     chip = Chip()
@@ -300,42 +302,11 @@ def test(path):
     k.fn("guard_answer", 1)
     assert chip.writes == 1 and during == [1] and open_(k)      # written while still asking
     assert Keyboard(path, chip).today == 500
-    k.type(600)                         # the 15 minutes go on as they were
-    k.tick(13)
-    assert chip.writes == 1
-    k.tick(2)
-    assert chip.writes == 2 and Keyboard(path, chip).today == 600
-
-    # Settings > Save stats: Fn+Enter, twice Up (past Done), Space
-    def save_row(chip):
-        k = Keyboard(path, chip)
-        k.type(700)
-        k.uc.mem_write(k.syms["g_page"], b"\2")
-        k.fn("neon_settings_enter")
-        assert k.fn("neon_settings_active") == 1
-        for _ in range(2):
-            k.fn("neon_settings_move", 0xFFFFFFFF)
-        k.fn("neon_settings_change", 1)         # the arrows only choose
-        assert chip.writes == 0
-        k.fn("neon_settings_press")
-        return k
-    chip = Chip()
-    k = save_row(chip)
-    assert chip.writes == 1 and Keyboard(path, chip).today == 700
-    assert k.fn("stats_save_now") == 1 and chip.writes == 1     # nothing new: is saved
-    k.type(701)
-    k.tick(14)                          # the 15 minutes go on as they were
+    k.type(600)                         # and the next pause saves again
+    k.tick(1, since_key=1000)
     assert chip.writes == 1
     k.tick(1)
-    assert chip.writes == 2
-    chip = Chip()
-    chip.stuck = True
-    k = save_row(chip)
-    assert k.fn("stats_save_now") == 0 and chip.writes == 0
-    chip = Chip()
-    chip.mem[SECTOR:SECTOR + 4] = b"HPLX"
-    before = bytes(chip.mem)
-    assert save_row(chip).fn("stats_save_now") == 0 and chip.mem == before
+    assert chip.writes == 2 and Keyboard(path, chip).today == 600
 
     # not for a no, a yes that came too soon, or when there is nothing new
     for yes, ms, today in ((0, 0, 500), (1, -900, 500), (1, 0, 0)):

@@ -49,6 +49,11 @@ void neon_settings_move(int dir);
 void neon_settings_change(int dir);   /* +1 next choice, -1 previous */
 void neon_settings_press(void);       /* Space: open or change the row, or drive the picker */
 
+/* The load PIN, open on top of the settings list (load_pin.c). */
+int  neon_pin_up(void);
+void neon_pin_key(u8 code);
+void neon_question_key(void);         /* a key for "Load a new screen?": draw it again */
+
 /* Colour picker, open on top of the settings list. */
 int  neon_picking(void);
 void neon_pick_step(int dir);

@@ -298,6 +298,7 @@ Go to the **Settings** page (Fn+PgUp twice from the clock) and press
 | **Pet** | Dog, Cat, Penguin, Maltese |
 | **Screensaver** | Penguin, Off, and [your own logo](#your-own-logo-as-screensaver) if you added one |
 | **Screen off** | Never, or after 1, 2, 5 or 10 minutes without typing |
+| **Load PIN** | Off, or 4 digits to type before [a new screen may be loaded](#with-a-pin) |
 | **Keyboard status** | Space shows it. It stays while you try keys, until Esc or Space, or a minute without a change or a key |
 
 Changes apply at once. Close the list with **Esc**, or with Space on **Done**.
@@ -481,7 +482,29 @@ the keyboard. The display asks **Load a new screen?**:
 - **Esc**, or no answer within 30 seconds, refuses it. The display then does not
   ask again for a minute.
 
-You see it when you choose **Reload Screen** in the app or run the installer or
+#### With a PIN
+
+![Type your PIN](docs/screens/load-pin.png)
+
+If other people can reach your keyboard, you can have it ask for a PIN instead of
+Fn+Enter. It is off until you choose one: open **Load PIN** in the
+[settings](#settings-on-the-keyboard), type 4 digits and press Space.
+
+- Type the digits on the number row (no Shift needed, on AZERTY either) or the keypad.
+  After the fourth it goes on by itself. Three wrong PINs refuse the load, and the
+  display does not ask again for a minute.
+- The keyboard sends what you type to your computer as well, so the digits also end up
+  in the window that is in front. The installer's own window does not show them.
+- To change the PIN or switch it off, open **Load PIN** again and type the current one.
+- The PIN is kept in the display's flash memory and is back each time this screen is
+  loaded. The Mac tools cannot read or change it without your yes. Even so, use digits
+  you use nowhere else: it keeps a colleague from changing your screen, and is not made
+  to protect more than that.
+- **Forgot it?** Switch the keyboard off and on, and run `bash install.sh --forget-pin`,
+  or `"$HOME/Library/Application Support/Tiga/Load Tiga Screen.command" --forget-pin`
+  in Terminal. That loads the screen with the PIN switched off.
+
+You see the question when you choose **Reload Screen** in the app or run the installer or
 **Load Tiga Screen** while this screen is up. Changing settings, syncing the time
 and saving your stats go on without asking. If you switched the screen off with
 Fn+Del, switch it on first: the keyboard sends no keys to the display then.
@@ -531,8 +554,8 @@ build fits. The two keyboards need different builds, and the wrong one would
 freeze the screen, so the loader checks before it writes anything.
 
 **"Refused, nothing was written: it was not allowed on the keyboard".** The display
-asked **Load a new screen?** and got Esc or no answer. Wait a minute, try again
-and press Fn+Enter on the keyboard. Switching the keyboard off and on also works.
+asked **Load a new screen?** and got Esc, wrong PINs or no answer. Wait a minute, try again
+and press Fn+Enter on the keyboard, or type your PIN if you set one. Switching the keyboard off and on also works.
 
 **The screen froze or shows nothing.** Switch the keyboard off and on. You get
 the original screen back; load this one again.
@@ -635,6 +658,9 @@ a keyboard, with `python3 tools/emu/guardtest.py build/zoom*/meletricks.elf` in
 Saving the stats is `firmware/app/stats_save.c`, the only code that writes to flash.
 Test it the same way, on a made-up flash chip with power cuts, with `python3
 tools/emu/savetest.py build/zoom*/meletricks.elf`. Do that after every change to it.
+
+The optional PIN is `firmware/app/load_pin.c`; test it with `python3
+tools/emu/pintest.py build/zoom*/meletricks.elf`.
 
 Staying findable over Bluetooth is `firmware/app/ble_keep.c`. Test it the same way with
 `python3 tools/emu/blekeeptest.py build/zoom*/meletricks.elf`.

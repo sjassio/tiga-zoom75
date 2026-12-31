@@ -13,6 +13,7 @@
 /* Keys the screens use themselves (USB HID usage codes). */
 #define HID_ENTER    0x28u
 #define HID_ESC      0x29u
+#define HID_BACKSPACE 0x2Au
 #define HID_SPACE    0x2Cu
 #define HID_RIGHT    0x4Fu
 #define HID_LEFT     0x50u

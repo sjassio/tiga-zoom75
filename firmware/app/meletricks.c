@@ -309,7 +309,8 @@ static void handle_input(void)
             count_key(ev.code, ev.time_ms);   /* counts only, never the key */
 
             if (guard_asking()) {             /* the question covers the screen */
-                if (ev.code == 0x29) guard_answer(0);               /* Esc */
+                guard_key(ev.code);
+                neon_question_key();
                 continue;
             }
 
@@ -332,6 +333,10 @@ static void handle_input(void)
             if (top == &s_text_scr) {
                 text_log_hid(ev.code);
                 GfxMarkDirty(s_text_widget);
+            }
+            if (top == &s_neon_scr && neon_pin_up()) {
+                neon_pin_key(ev.code);
+                continue;
             }
             if (top == &s_neon_scr && neon_picking()) {
                 if (ev.code == HID_ESC) neon_pick_back();
@@ -397,7 +402,7 @@ static void handle_input(void)
         if (ev.type != KBD_EV_LCD) continue;
 
         if (guard_asking()) {
-            if (ev.code == KBD_LCD_ENTER)     guard_answer(1);
+            if (ev.code == KBD_LCD_ENTER)     guard_enter();
             else if (ev.code == KBD_LCD_BACK) guard_answer(0);
             continue;
         }
@@ -416,6 +421,13 @@ static void handle_input(void)
          * as Space: open or change the row, and "Done" steps back out. */
         if (top == &s_neon_scr) {
             if (neon_party_active()) continue;       /* only Esc puts the flame out */
+            if (neon_pin_up()) {             /* the same as in the list */
+                if (lcd_code == KBD_LCD_UP)         neon_pin_key(HID_DOWN);
+                else if (lcd_code == KBD_LCD_DOWN)  neon_pin_key(HID_UP);
+                else if (lcd_code == KBD_LCD_ENTER) neon_pin_key(HID_SPACE);
+                else if (lcd_code == KBD_LCD_BACK)  neon_pin_key(HID_ESC);
+                continue;
+            }
             if (neon_picking()) {            /* Fn keys step through the colours */
                 if (lcd_code == KBD_LCD_UP)         neon_pick_step(+1);
                 else if (lcd_code == KBD_LCD_DOWN)  neon_pick_step(-1);
@@ -629,6 +641,7 @@ FR_SETUP void app_setup(void)
     guard_install();
     ble_keep_install();
     stats_save_load();
+    lpin_start();
 }
 
 FR_TASK(app_loop, 0x80000)

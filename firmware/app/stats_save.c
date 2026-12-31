@@ -1,6 +1,7 @@
 #include "stats_save.h"
 #include "stats.h"
 #include "timer.h"          /* fr_millis */
+#include "load_pin.h"
 #include "screens/extras.h" /* g_page */
 #include "screens/screen_neon.h"
 
@@ -23,7 +24,9 @@ typedef struct {
     u32 seq;                /* 1, 2, 3...: the highest is the newest */
     u32 len;                /* bytes of stats_t; fields are only added at its end */
     u32 crc;                /* over seq, len and data */
-    u8  data[SAVE_PAGE - 17u];
+    u8  data[SAVE_PAGE - 20u];
+    u16 load_pin;           /* lpin_raw(); 0 = none, or from a build that had none */
+    u8  _free;              /* 0 */
     u8  screen_page;        /* g_page + 1; 0 = from a build that did not keep it */
 } record_t;
 
@@ -42,6 +45,7 @@ static u32 s_last_ms;       /* last save while typing, or the end of the last pa
 static u32 s_idle_key;      /* the last key before the pause that was already handled */
 static u32 s_fails;
 static u8  s_saved[sizeof(stats_t)];     /* what the newest record holds */
+static u16 s_saved_pin;
 static u8  s_saved_page;    /* and its page; the clock when there is none */
 
 /* ---- the only three places that touch flash ------------------------------ */
@@ -156,6 +160,8 @@ void stats_save_load(void)
     s_newest = best_slot;
     s_slot = (best_slot + 1u) % SLOTS;
     g_save_info.saves = best;
+    lpin_set_raw(s_rec.load_pin);
+    s_saved_pin = s_rec.load_pin;
     if (s_rec.screen_page) {                        /* the clock screen checks the number */
         g_page = s_saved_page = (u8)(s_rec.screen_page - 1u);
         g_page_loaded = 1;
@@ -191,6 +197,8 @@ static int find_page(void)
     return SAVE_FAILED;                             /* the erase did not work */
 }
 
+int stats_save_has_pin(void) { return s_saved_pin == lpin_raw(); }
+
 void stats_save_now(void)
 {
     if (g_save_info.state != SAVE_READY || g_stats.magic != STATS_MAGIC) return;
@@ -198,7 +206,8 @@ void stats_save_now(void)
     memset(&s_rec, 0, sizeof s_rec);
     stats_copy(s_rec.data);
     u8 page = page_to_keep();
-    if (!differs(s_rec.data, s_saved, sizeof s_saved) && page == s_saved_page) return;  /* nothing new */
+    if (!differs(s_rec.data, s_saved, sizeof s_saved) && page == s_saved_page
+        && stats_save_has_pin()) return;            /* nothing new */
     u32 state = (u32)find_page();
     if (state != SAVE_READY) { g_save_info.state = state; return; }
 
@@ -206,6 +215,7 @@ void stats_save_now(void)
     s_rec.seq   = g_save_info.saves + 1u;
     s_rec.len   = sizeof(stats_t);
     s_rec.screen_page = (u8)(page + 1u);
+    s_rec.load_pin = lpin_raw();
     s_rec.crc   = crc_of(&s_rec);
     page_write(s_slot, &s_rec);
     page_read(s_slot, &s_check);
@@ -219,6 +229,7 @@ void stats_save_now(void)
     g_save_info.saves = s_rec.seq;
     memcpy(s_saved, s_rec.data, sizeof s_saved);
     s_saved_page = page;
+    s_saved_pin = s_rec.load_pin;
 }
 
 void stats_save_tick(u32 last_key_ms)
@@ -239,6 +250,7 @@ void stats_save_tick(u32 last_key_ms)
 
 #else
 void stats_save_load(void) { }
+int  stats_save_has_pin(void) { return 1; }
 void stats_save_now(void) { }
 void stats_save_tick(u32 last_key_ms) { (void)last_key_ms; }
 #endif

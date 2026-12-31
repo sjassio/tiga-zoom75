@@ -324,7 +324,7 @@ void draw_hint(GfxFb *fb, int x0, int W, int y, const char *t, GfxColor c)
  * goes one step back. The line at the bottom says what works on the row.
  * Space on a colour row opens the colour picker (color_pick.c), on "Pages" a
  * second list, to switch pages on and off, on "Keyboard status" what the
- * keyboard says about itself (kbd_status.c).
+ * keyboard says about itself (kbd_status.c), on "Load PIN" that (load_pin.c).
  * It edits the same variables the Mac app writes over BLE, so the app can read
  * them back (tools/get_vars.py) and keep its own copy in step. */
 extern volatile u8 g_kbd_layout;
@@ -343,7 +343,7 @@ enum {
     ROW_LAYOUT, ROW_ECHO, ROW_FADE, ROW_WPM,
     ROW_PAGES, ROW_GOAL, ROW_PET,
     ROW_SAVER, ROW_SLEEP,
-    ROW_STATUS, ROW_DONE, SET_ROWS
+    ROW_PIN, ROW_STATUS, ROW_DONE, SET_ROWS
 };
 #define SET_VISIBLE 5       /* rows that fit above the hint; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
@@ -489,6 +489,7 @@ static const char *set_value(int row)
         if (g_saver == SAVER_CUSTOM) return custom_saver.name;
 #endif
         return g_saver == SAVER_OFF ? "Off" : "Penguin";
+    case ROW_PIN: return lpin_on() ? "On" : "Off";
     case ROW_PAGES: {
         int on = 0;
         for (int b = 0; b < TOGGLE_COUNT; b++) on += !((g_pages_off >> b) & 1u);
@@ -538,9 +539,19 @@ static u32 s_set_last_ms;
 void neon_settings_enter(void)
 {
     s_set_active = 1; s_set_sel = 0; s_picking = 0; s_pages_open = s_status_open = 0; s_set_last_ms = fr_millis();
+    lpin_page_close();
     g_type_flash = 0;
     neon_redraw();
 }
+int neon_pin_up(void) { return neon_settings_active() && lpin_page_open(); }
+void neon_pin_key(u8 code)
+{
+    s_set_last_ms = fr_millis();
+    if (!lpin_page_key(code)) s_set_active = 0;
+    neon_redraw();
+}
+void neon_question_key(void) { neon_redraw(); }
+
 /* Letters typed: back to work, so the list must not catch the spaces. */
 void neon_settings_close(void)
 {
@@ -609,7 +620,7 @@ void neon_settings_press(void)
 void neon_settings_move(int dir)
 {
     s_set_last_ms = fr_millis();
-    if (s_status_open) return;
+    if (s_status_open || lpin_page_open()) return;
     u8 *sel = s_pages_open ? &s_pages_sel : &s_set_sel;
     int rows = s_pages_open ? TOGGLE_COUNT + 1 : SET_ROWS;
     *sel = (u8)((*sel + (dir > 0 ? 1 : rows - 1)) % rows);
@@ -671,6 +682,7 @@ void neon_settings_change(int dir)
         break;
     }
     case ROW_PAGES: if (dir > 0) { s_pages_open = 1; s_pages_sel = 0; } break;
+    case ROW_PIN: if (dir > 0) lpin_page_enter(); break;
     case ROW_STATUS: if (dir > 0) s_status_open = 1; break;
     default: break;
     }
@@ -714,6 +726,7 @@ static const char *set_hint(void)
     case ROW_TEXT:
     case ROW_BACK:  return HINT_UPDOWN " choose    " HINT_SIDES " change    Space  more";
     case ROW_PAGES:
+    case ROW_PIN:
     case ROW_STATUS: return HINT_UPDOWN " choose    Space  open    Esc  back";
     case ROW_DONE:  return HINT_UPDOWN " choose    Space  close";
     default:        return HINT_UPDOWN " choose    " HINT_SIDES " change    Esc  back";
@@ -729,6 +742,7 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
         [ROW_WPM] = "WPM average",
         [ROW_PAGES] = "Pages", [ROW_GOAL] = "Daily goal", [ROW_PET] = "Pet",
         [ROW_SAVER] = "Screensaver", [ROW_SLEEP] = "Screen off",
+        [ROW_PIN] = "Load PIN",
         [ROW_STATUS] = "Keyboard status", [ROW_DONE] = "Done",
     };
     const GfxFont *f = &SET_FONT;
@@ -1110,10 +1124,22 @@ static void draw_load_question(GfxFb *fb, int x0, int y0, int W, int H, GfxColor
 {
     const GfxFont *mf = &font_montserrat_24, *sf = &font_montserrat_14;
     GfxColor dim = blend565(ink, bg, 1, 2);
-    text_center(fb, mf, x0, W, y0 + 14, "Load a new screen?", ink);
-    text_center(fb, sf, x0, W, y0 + 48, "Asked over Bluetooth. Not you? Esc.", dim);
-    text_center(fb, mf, x0, W, y0 + 82, "Fn+Enter  Yes", ink);
-    text_center(fb, mf, x0, W, y0 + 112, "Esc  No", ink);
+    if (!guard_asking()) {               /* guard_blocked() */
+        text_center(fb, mf, x0, W, y0 + 52, "Not loaded", ink);
+        text_center(fb, sf, x0, W, y0 + 84, "3 wrong PINs. Try again in a minute.", dim);
+        return;
+    }
+    int left = guard_tries_left();
+    text_center(fb, mf, x0, W, y0 + 14, lpin_on() && left < PIN_TRIES ? "Wrong PIN" : "Load a new screen?", ink);
+    if (lpin_on()) {
+        text_center(fb, sf, x0, W, y0 + 46, left == PIN_TRIES ? "Type your PIN. Not you? Esc."
+                    : left == 1 ? "1 try left. Not you? Esc." : "2 tries left. Not you? Esc.", dim);
+        lpin_draw_boxes(fb, guard_typed(), 0, ink, bg);
+    } else {
+        text_center(fb, sf, x0, W, y0 + 48, "Asked over Bluetooth. Not you? Esc.", dim);
+        text_center(fb, mf, x0, W, y0 + 82, "Fn+Enter  Yes", ink);
+        text_center(fb, mf, x0, W, y0 + 112, "Esc  No", ink);
+    }
     char t[24]; int n = 0;
     const char *a = "No in ";
     while (*a) t[n++] = *a++;
@@ -1165,7 +1191,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     u8 live_was = s_live_page;
     s_live_page = 0;
 
-    if (guard_asking()) {
+    if (guard_asking() || guard_blocked()) {
         GfxFillTile(tile, bg);
         draw_load_question(fb, x0, y0, W, H, ink, bg);
         return;
@@ -1234,6 +1260,7 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     if (g_page == PAGE_SET) {
         GfxFillTile(tile, bg);
         if (status_up()) kbd_status_draw(fb, ink, bg);
+        else if (neon_pin_up()) lpin_page_draw(fb, ink, bg);
         else draw_settings_page(fb, x0, y0, W, H, ink, bg);
         return;
     }
@@ -1360,8 +1387,9 @@ static int neon_tick(void *data)
         neon_redraw();
         return 1;
     }
+    enum { ASK_BLOCKED = 1000 };
     static u32 s_ask_shown;              /* seconds left on screen, 0 = no question */
-    u32 ask = guard_asking() ? guard_seconds_left() : 0u;
+    u32 ask = guard_asking() ? guard_seconds_left() : guard_blocked() ? ASK_BLOCKED : 0u;
     if (ask != s_ask_shown) {
         s_ask_shown = ask;
         g_type_flash = 0; s_flash_clean = 0;

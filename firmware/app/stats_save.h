@@ -3,7 +3,7 @@
 
 #include "fr_types.h"
 
-/* Keeps the typing stats and the page that is up in the display's flash, so they
+/* Keeps the typing stats, the page that is up and the load PIN in the display's flash, so they
  * survive switching the keyboard off. This is the only code of the screen that writes to flash.
  *
  * It uses two 4 KB sectors far above the stock firmware and its pictures and
@@ -51,6 +51,7 @@ extern volatile u8 g_page_loaded;     /* 1 = the page came from flash too: the M
 
 void stats_save_load(void);           /* once, at start-up: newest record -> g_stats, g_page */
 void stats_save_tick(u32 last_key_ms);   /* once per loop */
+int  stats_save_has_pin(void);        /* the newest record holds the PIN as it is now */
 void stats_save_now(void);            /* right away, if there is anything new: before
                                        * another screen is loaded over this one. Main
                                        * loop only */

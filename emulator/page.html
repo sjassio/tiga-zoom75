@@ -422,7 +422,7 @@ $("load").onclick = () => {
   if (asking) return;
   const st = fw.emu_ble(1);
   asking = st === 1;
-  note(asking ? "Answer on the screen: fn ↩ allows it, esc refuses it."
+  note(asking ? "Answer on the screen: fn ↩ (or your PIN) allows it, esc refuses it."
      : "The screen did not ask: it was refused less than a minute ago.");
 };
 function checkAnswer() {

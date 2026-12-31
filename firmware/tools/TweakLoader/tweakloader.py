@@ -182,6 +182,17 @@ class _ElfSections:
         hi = max(s.addr + s.size for s in self.sections)
         return lo, hi
 
+def _drop_pin(blob: _ElfSections) -> None:
+    """Have the screen drop its load PIN when it starts (firmware/app/load_pin.c)."""
+    addr = (blob.symbols or {}).get("g_pin_keep")
+    for s in blob.sections:
+        if addr and s.data is not None and s.addr <= addr <= s.addr + len(s.data) - 4:
+            off = addr - s.addr
+            s.data = bytes(s.data[:off]) + bytes(4) + bytes(s.data[off + 4:])
+            return
+    raise RuntimeError("Refused, nothing was written: this firmware has no PIN to forget.")
+
+
 def _read_symtab(elf):
     by_idx: dict[int, int] = {}
     by_name: dict[str, int] = {}
@@ -539,6 +550,7 @@ async def load_elf_to_device(
     loaded_copy: str | None = None,
     device_name: str | None = None,
     any_device: bool = False,
+    forget_pin: bool = False,
     _restarted: bool = False,
 ) -> bool:
     """Full sequence: connect → upload ELF → zero BSS → install tick hook.
@@ -609,6 +621,9 @@ async def load_elf_to_device(
             blob = _ElfSections(elf_path, load_base=_FIXED_LOAD_BASE)
         else:
             blob = _ElfSections(elf_path)
+        if forget_pin:
+            _drop_pin(blob)
+            log("  The load PIN will be switched off.")
 
         if tick_addr is None:
             tick_addr = blob.symbols.get("fw_tick_hook")
@@ -672,7 +687,7 @@ async def load_elf_to_device(
                 return await load_elf_to_device(
                     device_address, elf_paths, log, tick_addr=tick_addr,
                     verify=verify, loaded_copy=loaded_copy, device_name=device_name,
-                    any_device=any_device, _restarted=True,
+                    any_device=any_device, forget_pin=forget_pin, _restarted=True,
                 )
             log("  (Re-using existing hook, updating trampoline)")
         else:
@@ -892,7 +907,7 @@ async def _cmd_upload(args: argparse.Namespace) -> int:
     ok = await load_elf_to_device(
         addr, args.elf, _log, tick_addr=tick_addr, verify=args.verify,
         loaded_copy=args.loaded_copy or _installed_copy(name),
-        device_name=name, any_device=args.any_device,
+        device_name=name, any_device=args.any_device, forget_pin=args.forget_pin,
     )
     return 0 if ok else 1
 
@@ -1000,6 +1015,12 @@ def _cli_main(argv: list[str]) -> int:
         action="store_true",
         help="after loading, re-read the hook on the same connection and "
              "confirm meletricks is LIVE (no second scan/connect).",
+    )
+    up_p.add_argument(
+        "--forget-pin",
+        action="store_true",
+        help="switch off the PIN that the screen asks for before a load. Switch the "
+             "keyboard off and on first, or the screen asks for that PIN now.",
     )
     up_p.set_defaults(func=_cmd_upload)
 

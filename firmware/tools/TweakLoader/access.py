@@ -1,7 +1,7 @@
 """Ask the keyboard's user before loading over a running Tiga screen.
 
-The Tiga screen only accepts a load after Fn+Enter on the keyboard (see
-firmware/app/load_guard.c); this asks for it and waits for the answer. The
+The Tiga screen only accepts a load after Fn+Enter on the keyboard, or the PIN when
+one is set (see firmware/app/load_guard.c); this asks for it and waits for the answer. The
 original firmware does not know the question and leaves the answer empty: then
 there is nothing to wait for.
 """
@@ -42,7 +42,7 @@ async def request(client, log):
     needed), else the reason why not."""
     state = await status(client, ask=True)
     if state == ASKING:
-        log("Press Fn+Enter on the keyboard to allow this (its screen asks for it).")
+        log("Press Fn+Enter on the keyboard to allow this, or type your PIN if its screen asks for one.")
         for _ in range(WAIT_S * 2):
             await asyncio.sleep(0.5)
             state = await status(client)
@@ -54,5 +54,5 @@ async def request(client, log):
         return None
     if state == SCREEN_OFF:
         return "the keyboard's screen is switched off. Press Fn+Del and try again."
-    return ("it was not allowed on the keyboard (Esc, or no answer in 30 seconds). "
+    return ("it was not allowed on the keyboard (Esc, a wrong PIN, or no answer in 30 seconds). "
             "Wait a minute and try again.")

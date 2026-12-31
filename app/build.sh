@@ -12,7 +12,12 @@ BUNDLE_ID="local.tiga-display"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O -o "$APP/Contents/MacOS/tiga-display" Sources/*.swift
+# For Apple Silicon and Intel, from the macOS version in the README and Info.plist on.
+# Without -target it would only run on the macOS version it was built on, or newer.
+for arch in arm64 x86_64; do
+	swiftc -O -target "$arch-apple-macos12.0" -o "build/tiga-display-$arch" Sources/*.swift
+done
+lipo -create -output "$APP/Contents/MacOS/tiga-display" build/tiga-display-arm64 build/tiga-display-x86_64
 
 # The icon only changes with tools/icon.swift, so it is drawn once and kept.
 if [ ! -f build/icon.icns ] || [ tools/icon.swift -nt build/icon.icns ]; then
@@ -36,7 +41,7 @@ cat >"$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundleExecutable</key><string>tiga-display</string>
 	<key>CFBundleIconFile</key><string>icon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.1</string>
+	<key>CFBundleShortVersionString</key><string>1.1</string>
 	<key>CFBundleVersion</key><string>1</string>
 	<key>LSMinimumSystemVersion</key><string>12.0</string>
 	<key>LSUIElement</key><true/>

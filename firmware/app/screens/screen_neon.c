@@ -323,7 +323,8 @@ void draw_hint(GfxFb *fb, int x0, int W, int y, const char *t, GfxColor c)
  * change it, Space (or Enter, Fn+Enter) opens it or takes the next choice, Esc
  * goes one step back. The line at the bottom says what works on the row.
  * Space on a colour row opens the colour picker (color_pick.c), on "Pages" a
- * second list, to switch pages on and off.
+ * second list, to switch pages on and off, on "Keyboard status" what the
+ * keyboard says about itself (kbd_status.c).
  * It edits the same variables the Mac app writes over BLE, so the app can read
  * them back (tools/get_vars.py) and keep its own copy in step. */
 extern volatile u8 g_kbd_layout;
@@ -342,7 +343,7 @@ enum {
     ROW_LAYOUT, ROW_ECHO, ROW_FADE, ROW_WPM,
     ROW_PAGES, ROW_GOAL, ROW_PET,
     ROW_SAVER, ROW_SLEEP,
-    ROW_DONE, SET_ROWS
+    ROW_STATUS, ROW_DONE, SET_ROWS
 };
 #define SET_VISIBLE 5       /* rows that fit above the hint; the list scrolls */
 typedef struct { const char *name; u16 rgb; } SetColor;
@@ -504,6 +505,7 @@ static const char *set_value(int row)
 
 /* ---- the list of pages, on top of the settings list ---- */
 static u8 s_pages_open, s_pages_sel;
+static u8 s_status_open;          /* the keyboard status, in the same place */
 
 static const char *pages_name(int row)
 {
@@ -527,23 +529,31 @@ static void pages_change(int dir)
 
 int  neon_on_settings_page(void) { return g_page == PAGE_SET; }
 int  neon_settings_active(void)  { return g_page == PAGE_SET && s_set_active; }
+static int status_up(void)       { return neon_settings_active() && s_status_open; }
 /* The list closes by itself after this long without a key, so it is never
  * left "holding" the arrow keys. */
 #define SET_IDLE_MS 20000u
-#define PICK_IDLE_MS 60000u       /* longer: time to look at a colour */
+#define PICK_IDLE_MS 60000u       /* longer: time to look at a colour, or to try keys */
 static u32 s_set_last_ms;
 void neon_settings_enter(void)
 {
-    s_set_active = 1; s_set_sel = 0; s_picking = 0; s_pages_open = 0; s_set_last_ms = fr_millis();
+    s_set_active = 1; s_set_sel = 0; s_picking = 0; s_pages_open = s_status_open = 0; s_set_last_ms = fr_millis();
     g_type_flash = 0;
     neon_redraw();
 }
 /* Letters typed: back to work, so the list must not catch the spaces. */
-void neon_settings_close(void) { s_set_active = 0; neon_redraw(); }
+void neon_settings_close(void)
+{
+    /* the status stays: Cmd with a letter is just what you try there */
+    if (s_status_open && !s_picking) { s_set_last_ms = fr_millis(); return; }
+    s_set_active = 0;
+    neon_redraw();
+}
 void neon_settings_leave(void)            /* one list back */
 {
     s_set_last_ms = fr_millis();
-    if (s_pages_open) s_pages_open = 0;
+    if (s_status_open) s_status_open = 0;
+    else if (s_pages_open) s_pages_open = 0;
     else s_set_active = 0;
     neon_redraw();
 }
@@ -584,7 +594,7 @@ void neon_settings_press(void)
             s_picking = 0;
         }
         neon_redraw();
-    } else if (s_pages_open ? s_pages_sel >= TOGGLE_COUNT : s_set_sel == ROW_DONE) {
+    } else if (s_status_open || (s_pages_open ? s_pages_sel >= TOGGLE_COUNT : s_set_sel == ROW_DONE)) {
         neon_settings_leave();
     } else if (!s_pages_open && s_set_sel <= ROW_BACK) {
         s_set_last_ms = fr_millis();
@@ -599,6 +609,7 @@ void neon_settings_press(void)
 void neon_settings_move(int dir)
 {
     s_set_last_ms = fr_millis();
+    if (s_status_open) return;
     u8 *sel = s_pages_open ? &s_pages_sel : &s_set_sel;
     int rows = s_pages_open ? TOGGLE_COUNT + 1 : SET_ROWS;
     *sel = (u8)((*sel + (dir > 0 ? 1 : rows - 1)) % rows);
@@ -614,6 +625,7 @@ void neon_settings_change(int dir)
 {
     int i;
     s_set_last_ms = fr_millis();
+    if (s_status_open) return;
     if (s_pages_open) { pages_change(dir); neon_redraw(); return; }
     switch (s_set_sel) {
     case ROW_TEXT:
@@ -659,6 +671,7 @@ void neon_settings_change(int dir)
         break;
     }
     case ROW_PAGES: if (dir > 0) { s_pages_open = 1; s_pages_sel = 0; } break;
+    case ROW_STATUS: if (dir > 0) s_status_open = 1; break;
     default: break;
     }
     neon_redraw();
@@ -700,7 +713,8 @@ static const char *set_hint(void)
     switch (s_set_sel) {
     case ROW_TEXT:
     case ROW_BACK:  return HINT_UPDOWN " choose    " HINT_SIDES " change    Space  more";
-    case ROW_PAGES: return HINT_UPDOWN " choose    Space  open    Esc  back";
+    case ROW_PAGES:
+    case ROW_STATUS: return HINT_UPDOWN " choose    Space  open    Esc  back";
     case ROW_DONE:  return HINT_UPDOWN " choose    Space  close";
     default:        return HINT_UPDOWN " choose    " HINT_SIDES " change    Esc  back";
     }
@@ -714,7 +728,8 @@ static void draw_settings_page(GfxFb *fb, int x0, int y0, int W, int H,
         [ROW_LAYOUT] = "Keyboard", [ROW_ECHO] = "Show keys", [ROW_FADE] = "Key fade",
         [ROW_WPM] = "WPM average",
         [ROW_PAGES] = "Pages", [ROW_GOAL] = "Daily goal", [ROW_PET] = "Pet",
-        [ROW_SAVER] = "Screensaver", [ROW_SLEEP] = "Screen off", [ROW_DONE] = "Done",
+        [ROW_SAVER] = "Screensaver", [ROW_SLEEP] = "Screen off",
+        [ROW_STATUS] = "Keyboard status", [ROW_DONE] = "Done",
     };
     const GfxFont *f = &SET_FONT;
     const int rh = 27;                   /* leaves a few pixels free at the edges */
@@ -1210,7 +1225,8 @@ static void neon_draw(GfxRenderingTile *tile, void *data)
     }
     if (g_page == PAGE_SET) {
         GfxFillTile(tile, bg);
-        draw_settings_page(fb, x0, y0, W, H, ink, bg);
+        if (status_up()) kbd_status_draw(fb, ink, bg);
+        else draw_settings_page(fb, x0, y0, W, H, ink, bg);
         return;
     }
     if (g_page == PAGE_FOCUS) {
@@ -1384,9 +1400,14 @@ static int neon_tick(void *data)
         return party_tick(now);
     }
 
-    if (s_set_active && g_page == PAGE_SET && now - s_set_last_ms >= (s_picking ? PICK_IDLE_MS : SET_IDLE_MS)) {
+    if (s_set_active && g_page == PAGE_SET && now - s_set_last_ms >= (s_picking || s_status_open ? PICK_IDLE_MS : SET_IDLE_MS)) {
         s_set_active = 0;
         neon_redraw();
+        return 1;
+    }
+
+    if (status_up() && kbd_status_changed()) {
+        s_set_last_ms = now;                 /* someone is trying keys */
         return 1;
     }
 

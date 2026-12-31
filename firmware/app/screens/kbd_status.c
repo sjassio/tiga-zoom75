@@ -2,14 +2,14 @@
 #include "kbd_event.h"
 #include "timer.h"
 
-/* Keyboard status: what the keyboard says about itself, in words, to find out why
+/* Keyboard status, opened from the settings: what the keyboard says about itself, in words, to find out why
  * a key does not do what you expect. It sends this about every 2 seconds and on
  * every change. What gets in the way of typing (Caps Lock, the locked Cmd / Win
  * key) stands out in a filled box. */
 
 #define SILENT_MS 10000u     /* no status for this long: what is shown may be old */
-#define ROW_Y     29
-#define ROW_H     28
+#define ROW_Y     25
+#define ROW_H     25
 
 enum { ROW_CAPS, ROW_WINKEY, ROW_OS, ROW_LAYER, ROW_CONN, ROW_COUNT };
 enum { HEAD_NONE, HEAD_UNLOCK, HEAD_SILENT };
@@ -59,41 +59,30 @@ static void draw_row(GfxFb *fb, int row, u8 v, GfxColor ink, GfxColor bg)
     int y = ROW_Y + row * ROW_H, w = GfxTextWidth(f, t), right = LCD_W - PAGE_SIDE;
     int ty = y + (ROW_H - f->line_height) / 2;
 
-    GfxFillRect(fb, PAGE_SIDE, y, right - PAGE_SIDE + 3, ROW_H, bg);   /* + 3: an f sticks out */
     GfxDrawText(fb, f, PAGE_SIDE, ty, LABEL[row], alert ? ink : blend565(ink, bg, 1, 2));
     if (alert) GfxFillRect(fb, right - w - 16, y + 1, w + 16, ROW_H - 2, ink);
     GfxDrawText(fb, f, alert ? right - w - 8 : right - w, ty, t, alert ? bg : ink);
 }
 
-static void draw_head(GfxFb *fb, u8 head, GfxColor ink, GfxColor bg)
-{
-    const GfxFont *sf = &font_montserrat_14;
-    const char *t = head == HEAD_UNLOCK ? "Unlock: Fn + Cmd / Win"
-                  : head == HEAD_SILENT ? "No status received" : "";
-    GfxFillRect(fb, PAGE_SIDE, 6, LCD_W - 2 * PAGE_SIDE, sf->line_height, bg);
-    GfxDrawText(fb, sf, PAGE_SIDE, 6, "KEYBOARD", ink);
-    GfxDrawText(fb, sf, LCD_W - PAGE_SIDE - GfxTextWidth(sf, t), 6, t, ink);
-}
-
 static Shown s_drawn;
 
-static void keyboard_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full)
+/* Paints the whole screen, but for the background. */
+void kbd_status_draw(GfxFb *fb, GfxColor ink, GfxColor bg)
 {
-    Shown s = read_status();
-    if (full || s.head != s_drawn.head) draw_head(fb, s.head, ink, bg);
-    for (int i = 0; i < ROW_COUNT; i++)
-        if (full || s.v[i] != s_drawn.v[i]) draw_row(fb, i, s.v[i], ink, bg);
-    s_drawn = s;
+    const GfxFont *sf = &font_montserrat_14;
+    s_drawn = read_status();
+    const char *t = s_drawn.head == HEAD_UNLOCK ? "Unlock: Fn + Cmd / Win"
+                  : s_drawn.head == HEAD_SILENT ? "No status received" : "";
+    GfxDrawText(fb, sf, PAGE_SIDE, 6, "KEYBOARD", ink);
+    GfxDrawText(fb, sf, LCD_W - PAGE_SIDE - GfxTextWidth(sf, t), 6, t, ink);
+    for (int i = 0; i < ROW_COUNT; i++) draw_row(fb, i, s_drawn.v[i], ink, bg);
+    draw_hint(fb, 0, LCD_W, LCD_H - sf->line_height - 3, "Esc  back", blend565(ink, bg, 2, 3));
 }
 
-static int keyboard_tick(u32 now)
+int kbd_status_changed(void)
 {
-    (void)now;
     Shown s = read_status();
     if (s.head != s_drawn.head) return 1;
     for (int i = 0; i < ROW_COUNT; i++) if (s.v[i] != s_drawn.v[i]) return 1;
     return 0;
 }
-
-const ExtraPage page_keyboard = { .name = "Keyboard status", .draw = keyboard_draw,
-                                  .tick = keyboard_tick };

@@ -147,8 +147,8 @@ numbers; on the keyboard they look the same.
   jumps. The keyboard sends that Space to your computer as well, so click somewhere
   harmless first, or use Fn+Enter, which types nothing.
 - **Keyboard status**: what the keyboard says about itself: Caps Lock, whether the
-  Cmd / Win key is locked, Mac or Windows mode, layer and connection. Look here when
-  a key does not do what you expect; Caps Lock and a locked Cmd / Win key stand out.
+  Cmd / Win key is locked, Mac or Windows mode, layer and connection. Look here (in the
+  [settings](#settings-on-the-keyboard)) when a key does not do what you expect.
 - **Screensaver**: after a minute without typing the clock or the daily goal page
   makes way for a penguin, until the next key or until the screen goes to sleep. Six
   short scenes take turns: a walk, a patch of ice, a mountain, a family outing, fishing, and a
@@ -174,7 +174,7 @@ for the browser, with the page playing the keyboard.
 - **Time** can run 10 or 60 times faster, or jump an hour or a day, to see a focus
   timer end, the screensaver start or a streak grow.
 - **Type for me** types by itself; **Fill with sample stats** makes up a week of typing.
-- Connection, battery, Caps Lock and the question before a load can be tried as well.
+- Connection, battery, Caps Lock, Mac or Windows mode, the locked Cmd / Win key and the question before a load can be tried as well.
 
 Settings and stats are kept in that browser only. How smooth the real display is cannot
 be seen here, because the browser is much faster. Bluetooth, the installer and the Mac
@@ -232,7 +232,7 @@ When it says `Done: the Tiga screen is running` you are set.
 Press **Fn+PgUp** for the next page and **Fn+PgDn** for the previous one:
 
 **Clock** → **Focus** → **Settings** → **Stats** → **Daily goal** → **Pet** →
-**Combo** → **Dino jump** → **Keyboard status** → back to **Clock**
+**Combo** → **Dino jump** → back to **Clock**
 
 Pages you do not use can be switched off with **Pages** in the
 [settings](#settings-on-the-keyboard).
@@ -297,6 +297,7 @@ Go to the **Settings** page (Fn+PgUp twice from the clock) and press
 | **Pet** | Dog, Cat, Penguin, Maltese |
 | **Screensaver** | Penguin, Off, and [your own logo](#your-own-logo-as-screensaver) if you added one |
 | **Screen off** | Never, or after 1, 2, 5 or 10 minutes without typing |
+| **Keyboard status** | Space shows it. It stays while you try keys, until Esc or Space, or a minute without a change or a key |
 
 Changes apply at once. Close the list with **Esc**, or with Space on **Done**.
 

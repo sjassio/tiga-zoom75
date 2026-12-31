@@ -32,7 +32,7 @@ extern volatile u8 g_pages_off;
 void extras_typed(u32 t_ms);
 
 /* The pages */
-extern const ExtraPage page_goal, page_pet, page_combo, page_game, page_keyboard;
+extern const ExtraPage page_goal, page_pet, page_combo, page_game;
 
 /* Screensaver (saver.c): drawn over the clock page or the daily goal when nobody types. */
 extern volatile u8 g_saver;                 /* SAVER_*; host-pokeable */
@@ -66,6 +66,10 @@ void party_start(void);
 int  party_tick(u32 now);
 void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full);
 u32  goal_pct(u32 keys);                    /* of the daily goal; goes on past 100 */
+
+/* The keyboard's own status, opened from the settings (kbd_status.c). */
+int  kbd_status_changed(void);              /* since it was last drawn */
+void kbd_status_draw(GfxFb *fb, GfxColor ink, GfxColor bg);
 
 extern volatile u8 g_pet;                   /* which animal the pet is; host-pokeable */
 

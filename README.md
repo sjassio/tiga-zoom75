@@ -97,7 +97,8 @@ numbers; on the keyboard they look the same.
   24-hour or 12-hour (AM/PM). Your own text and background colours, any colour,
   chosen on the keyboard.
   **CAPS** and **FN** light up at the bottom centre while Caps Lock is on or Fn
-  is held; the bottom left shows the connection (Bluetooth 1, 2 or 3,
+  is held, and **WIN LOCK** at the top while the Cmd / Win key is locked (unlock it with
+  Fn and that key); the bottom left shows the connection (Bluetooth 1, 2 or 3,
   2.4 GHz or USB cable). The time is set from your Mac on every load, and the app keeps it
   right in between.
 - **Typing echo**: every key you press appears full screen for a moment and

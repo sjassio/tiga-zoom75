@@ -846,8 +846,10 @@ void text_center(GfxFb *fb, const GfxFont *f, int x0, int W, int y,
 }
 
 /* Caps Lock / Fn badges, bottom centre of the clock page (the connection is
- * bottom left, today's key count bottom right). The keyboard reports both in its status
- * message (about every 2 s, and on change); layer 2 is the Fn layer. */
+ * bottom left, today's key count bottom right), and WIN LOCK top centre while the
+ * Cmd / Win key is locked; at the bottom it would run into the count. The keyboard
+ * reports all of them in its status message (about every 2 s, and on change);
+ * layer 2 is the Fn layer. */
 static u8 badge_state(void)
 {
     kbd_status_t st;
@@ -855,7 +857,8 @@ static u8 badge_state(void)
     u8 caps = st.caps_lock_active == 1u;
     u8 fn   = st.kbd_layer != 0xFFu && st.kbd_layer >= 2u;
     u8 conn = st.connection_type <= KBD_CONN_WIRED ? st.connection_type : 0u;
-    return (u8)(caps | (fn << 1) | (conn << 2));
+    u8 lock = st.win_lock == 1u;
+    return (u8)(caps | (fn << 1) | (conn << 2) | (lock << 5));
 }
 
 /* Connection, bottom left of the clock page: Bluetooth 1-3, 2.4 GHz or
@@ -903,9 +906,14 @@ static void draw_conn(GfxFb *fb, int x0, int y0, int H, GfxColor ink)
 
 static void draw_badges(GfxFb *fb, int x0, int y0, int W, int H, GfxColor ink, GfxColor bg)
 {
-    u8 b = badge_state() & 3u;
-    if (!b) return;
     const GfxFont *f = &font_montserrat_14;
+    u8 b = badge_state();
+    if (b & 32u) {
+        int w = GfxTextWidth(f, "WIN LOCK") + 10, x = x0 + (W - w) / 2;
+        GfxFillRect(fb, x, y0 + 5, w, f->line_height + 2, ink);
+        GfxDrawText(fb, f, x + 5, y0 + 6, "WIN LOCK", bg);
+    }
+    if (!(b & 3u)) return;
     const char *lab[2]; int n = 0;
     if (b & 1u) lab[n++] = "CAPS";
     if (b & 2u) lab[n++] = "FN";

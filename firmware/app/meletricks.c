@@ -515,6 +515,7 @@ static void sleep_tick(void)
     if (s_last_activity_ms == 0) { s_last_activity_ms = now; return; }
 
     u32 timeout = sleep_timeout_ms();
+    if (guard_asking()) return;              /* the question stays up until it is answered */
     if (!s_asleep && timeout != 0 && (now - s_last_activity_ms) >= timeout) {
         s_asleep = 1;
         lcd_sleep();

@@ -15,7 +15,7 @@
  * It lives in RAM like the rest: after a power-off the original firmware is
  * back, and that loads without asking. */
 
-#define GUARD_ASK_MS      30000u     /* no answer = no */
+#define GUARD_ASK_MS      120000u    /* no answer = no; tools/TweakLoader/access.py waits longer */
 #define GUARD_OPEN_MS     300000u    /* a yes lasts this long at most */
 #define GUARD_REFUSED_MS  60000u     /* after a no, do not ask again for this long */
 #define GUARD_SETTLE_MS   700u       /* the question must be up this long before a yes

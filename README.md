@@ -331,8 +331,10 @@ Screen** and the installer do one just before loading) is saved in
 `~/Library/Application Support/Tiga/backup.txt`, and put back right after
 every load. The backup has the stats too, and of the two copies the newest one
 wins.
-After a load the screen also goes back to the page you were on, unless the keyboard
-was switched off before it: then it starts on the clock.
+After a load the screen also goes back to the page you were on. The keyboard keeps
+that itself, so it works after switching it off too, once you have been on the page
+for 10 seconds without pressing a key. If you were in the settings, it opens the page
+you were on before them.
 Each keyboard has its own backup (the Dyna's is `backup-zoomtkldyna.txt`), so
 one never gets the other's settings or stats.
 
@@ -406,7 +408,8 @@ saved.
   screen leaves it alone and does not save.
 - The saves take turns over 32 places, so each part is erased only once per 32
   saves.
-- What is saved are the counters of the stats page, never which keys you pressed.
+- What is saved are the counters of the stats page and which page was open, never
+  which keys you pressed.
 - `bash install.sh --check` shows whether there is room on your keyboard. It only
   reads.
 

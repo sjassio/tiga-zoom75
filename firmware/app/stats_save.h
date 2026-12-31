@@ -3,8 +3,8 @@
 
 #include "fr_types.h"
 
-/* Keeps the typing stats in the display's flash, so they survive switching the
- * keyboard off. This is the only code of the screen that writes to flash.
+/* Keeps the typing stats and the page that is up in the display's flash, so they
+ * survive switching the keyboard off. This is the only code of the screen that writes to flash.
  *
  * It uses two 4 KB sectors far above the stock firmware and its pictures and
  * writes nowhere else. They must be empty or hold our own records: anything else
@@ -25,6 +25,9 @@
 #define SAVE_QUIET_MS    3000u         /* and only this long after the last key: the
                                         * display cannot take in keys during an erase */
 
+#define SAVE_PAGE_MS     10000u        /* another page than the saved one: once nobody has
+                                        * pressed a key for this long */
+
 enum {
     SAVE_OFF = 0,       /* not started, or this build cannot save */
     SAVE_READY = 1,
@@ -44,8 +47,9 @@ typedef struct {
 } save_info_t;
 
 extern volatile save_info_t g_save_info;
+extern volatile u8 g_page_loaded;     /* 1 = the page came from flash too: the Mac leaves it */
 
-void stats_save_load(void);           /* once, at start-up: newest record -> g_stats */
+void stats_save_load(void);           /* once, at start-up: newest record -> g_stats, g_page */
 void stats_save_tick(u32 last_key_ms);   /* once per loop */
 void stats_save_now(void);            /* right away, if there is anything new: before
                                        * another screen is loaded over this one. Main

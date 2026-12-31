@@ -11,7 +11,7 @@ CHAR_W = "02f00000-0000-0000-0000-00000000ff01"
 CHAR_R = "02f00000-0000-0000-0000-00000000ff00"
 TAG = b"TGRD"
 CLOSED, ASKING, OPEN, SCREEN_OFF = range(4)
-WAIT_S = 35                      # the question on the screen is up for 30 s
+WAIT_S = 125                     # the question on the screen is up for 2 minutes
 
 
 async def status(client, ask=False):
@@ -54,5 +54,5 @@ async def request(client, log):
         return None
     if state == SCREEN_OFF:
         return "the keyboard's screen is switched off. Press Fn+Del and try again."
-    return ("it was not allowed on the keyboard (Esc, a wrong PIN, or no answer in 30 seconds). "
+    return ("it was not allowed on the keyboard (Esc, a wrong PIN, or no answer in time). "
             "Wait a minute and try again.")

@@ -86,6 +86,7 @@ static const rule_t RULES[] = {
     { &g_stats, sizeof(stats_t), K_STATS, 0 },
     { &g_vars_magic,    4, K_READ, 0 },
     { &g_save_info, sizeof(save_info_t), K_READ, 0 },
+    { &g_page_loaded,   1, K_READ, 0 },
     { &g_ble_info, sizeof(ble_info_t), K_READ, 0 },
 #ifdef FW_TICK_HOOK
     { (const volatile void *)FW_TICK_HOOK, 16, K_READ, 0 },   /* "is it running?" */

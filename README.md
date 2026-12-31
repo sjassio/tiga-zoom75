@@ -479,7 +479,7 @@ the keyboard. The display asks **Load a new screen?**:
 
 - **Fn+Enter** allows it. This counts only for the Mac that asked, for 5 minutes
   at most.
-- **Esc**, or no answer within 30 seconds, refuses it. The display then does not
+- **Esc**, or no answer within 2 minutes, refuses it. The display then does not
   ask again for a minute.
 
 #### With a PIN

@@ -174,6 +174,10 @@ def test(path):
     b.uc.mem_write(s["g_kbd_layout"], b"\x03")
     assert b.peek(s["g_kbd_layout"], 1) == b"\x03"
     assert b.peek(s["g_vars_magic"])[:4] == struct.pack("<I", 0x54494741)
+    b.uc.mem_write(s["g_page_loaded"], b"\1")          # tools/live.py, page_from_flash()
+    assert b.peek(s["g_page_loaded"])[0] == 1
+    b.poke(s["g_page_loaded"], b"\0")
+    assert b.peek(s["g_page_loaded"])[0] == 1
     b.uc.mem_write(s["g_type_char"], b"SECRET")
     assert not any(b.peek(s["g_type_char"], 6))
     assert not any(b.peek(0x10000000 + 0x1FFB8)) and b.peek(0xFFFFFFF8) == bytes(16)
@@ -215,6 +219,15 @@ def test(path):
     b.msg(LOST, 0)
     b.msg(CREATE, 0)
     assert not b.poke(0x11008A60, bytes(64))
+
+    # there are 2 minutes to answer, and the loader waits that long
+    for ms, given in ((118_000, True), (121_000, False)):
+        b = new()
+        t0 = b.ms
+        assert (ask(b, press(ms))[0] is None) == given, ms
+    b = new()
+    b.command(b"\x54\x01\x00\x01")
+    assert b.fn("guard_seconds_left") == 120
 
     # a yes does not last for ever, and does not count in the first moment
     t0 = b.ms

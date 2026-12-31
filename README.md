@@ -146,6 +146,9 @@ numbers; on the keyboard they look the same.
   the low ones and run under the high ones. Day and night change places every 500 points. Space starts it and
   jumps. The keyboard sends that Space to your computer as well, so click somewhere
   harmless first, or use Fn+Enter, which types nothing.
+- **Keyboard status**: what the keyboard says about itself: Caps Lock, whether the
+  Cmd / Win key is locked, Mac or Windows mode, layer and connection. Look here when
+  a key does not do what you expect; Caps Lock and a locked Cmd / Win key stand out.
 - **Screensaver**: after a minute without typing the clock or the daily goal page
   makes way for a penguin, until the next key or until the screen goes to sleep. Six
   short scenes take turns: a walk, a patch of ice, a mountain, a family outing, fishing, and a
@@ -229,7 +232,7 @@ When it says `Done: the Tiga screen is running` you are set.
 Press **Fn+PgUp** for the next page and **Fn+PgDn** for the previous one:
 
 **Clock** → **Focus** → **Settings** → **Stats** → **Daily goal** → **Pet** →
-**Combo** → **Dino jump** → back to **Clock**
+**Combo** → **Dino jump** → **Keyboard status** → back to **Clock**
 
 Pages you do not use can be switched off with **Pages** in the
 [settings](#settings-on-the-keyboard).

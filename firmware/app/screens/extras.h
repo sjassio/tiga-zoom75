@@ -32,7 +32,7 @@ extern volatile u8 g_pages_off;
 void extras_typed(u32 t_ms);
 
 /* The pages */
-extern const ExtraPage page_goal, page_pet, page_combo, page_game;
+extern const ExtraPage page_goal, page_pet, page_combo, page_game, page_keyboard;
 
 /* Screensaver (saver.c): drawn over the clock page or the daily goal when nobody types. */
 extern volatile u8 g_saver;                 /* SAVER_*; host-pokeable */

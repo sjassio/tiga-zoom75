@@ -67,6 +67,10 @@ int  party_tick(u32 now);
 void party_draw(GfxFb *fb, GfxColor ink, GfxColor bg, int full);
 u32  goal_pct(u32 keys);                    /* of the daily goal; goes on past 100 */
 
+/* The keyboard's own status, opened from the settings (kbd_status.c). */
+int  kbd_status_changed(void);              /* since it was last drawn */
+void kbd_status_draw(GfxFb *fb, GfxColor ink, GfxColor bg);
+
 extern volatile u8 g_pet;                   /* which animal the pet is; host-pokeable */
 
 /* Drawing helpers shared with the main pages (screen_neon.c). */

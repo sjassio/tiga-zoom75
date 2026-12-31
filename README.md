@@ -97,7 +97,8 @@ numbers; on the keyboard they look the same.
   24-hour or 12-hour (AM/PM). Your own text and background colours, any colour,
   chosen on the keyboard.
   **CAPS** and **FN** light up at the bottom centre while Caps Lock is on or Fn
-  is held; the bottom left shows the connection (Bluetooth 1, 2 or 3,
+  is held, and **WIN LOCK** at the top while the Cmd / Win key is locked (unlock it with
+  Fn and that key); the bottom left shows the connection (Bluetooth 1, 2 or 3,
   2.4 GHz or USB cable). The time is set from your Mac on every load, and the app keeps it
   right in between.
 - **Typing echo**: every key you press appears full screen for a moment and
@@ -146,6 +147,9 @@ numbers; on the keyboard they look the same.
   the low ones and run under the high ones. Day and night change places every 500 points. Space starts it and
   jumps. The keyboard sends that Space to your computer as well, so click somewhere
   harmless first, or use Fn+Enter, which types nothing.
+- **Keyboard status**: what the keyboard says about itself: Caps Lock, whether the
+  Cmd / Win key is locked, Mac or Windows mode, layer and connection. Look here (in the
+  [settings](#settings-on-the-keyboard)) when a key does not do what you expect.
 - **Screensaver**: after a minute without typing the clock or the daily goal page
   makes way for a penguin, until the next key or until the screen goes to sleep. Six
   short scenes take turns: a walk, a patch of ice, a mountain, a family outing, fishing, and a
@@ -171,7 +175,7 @@ for the browser, with the page playing the keyboard.
 - **Time** can run 10 or 60 times faster, or jump an hour or a day, to see a focus
   timer end, the screensaver start or a streak grow.
 - **Type for me** types by itself; **Fill with sample stats** makes up a week of typing.
-- Connection, battery, Caps Lock and the question before a load can be tried as well.
+- Connection, battery, Caps Lock, Mac or Windows mode, the locked Cmd / Win key and the question before a load can be tried as well.
 
 Settings and stats are kept in that browser only. How smooth the real display is cannot
 be seen here, because the browser is much faster. Bluetooth, the installer and the Mac
@@ -294,6 +298,7 @@ Go to the **Settings** page (Fn+PgUp twice from the clock) and press
 | **Pet** | Dog, Cat, Penguin, Maltese |
 | **Screensaver** | Penguin, Off, and [your own logo](#your-own-logo-as-screensaver) if you added one |
 | **Screen off** | Never, or after 1, 2, 5 or 10 minutes without typing |
+| **Keyboard status** | Space shows it. It stays while you try keys, until Esc or Space, or a minute without a change or a key |
 
 Changes apply at once. Close the list with **Esc**, or with Space on **Done**.
 

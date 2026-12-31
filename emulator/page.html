@@ -107,8 +107,10 @@ output { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums
         <option value="5">USB cable</option><option value="1">Bluetooth 1</option><option value="2">Bluetooth 2</option>
         <option value="3">Bluetooth 3</option><option value="4">2.4 GHz</option>
       </select></label>
+    <label>Mode
+      <select id="os"><option value="1">Mac</option><option value="2">Windows</option></select></label>
     <label>Battery <input type="range" id="batt" min="0" max="100" value="85"><output id="battOut"></output></label>
-    <div class="row"><button id="caps" aria-pressed="false">Caps Lock</button><button id="load">Mac wants to load a new screen</button></div>
+    <div class="row"><button id="caps" aria-pressed="false">Caps Lock</button><button id="winlock" aria-pressed="false">Lock Cmd / Win key</button><button id="load">Mac wants to load a new screen</button></div>
   </section>
 </div>
 
@@ -171,13 +173,13 @@ let later = [];                     // [time in ms, function]
 const after = (delay, f) => later.push([ms + delay, f]);
 
 /* While the keyboard thinks the screen is off (Fn+Del) it sends no keys. */
-let screenOn = true, fnUntil = 0, fnHeld = false, caps = false;
+let screenOn = true, fnUntil = 0, fnHeld = false, caps = false, winLock = false;
 const sendKey = code => { if (screenOn) send(0x3A, [0, 0, code]); };
 
 function sendStatus() {
   const p = new Array(22).fill(0);
   p[14] = +$("batt").value; p[15] = caps ? 2 : 0; p[16] = +$("conn").value;
-  p[17] = fnHeld || ms < fnUntil ? 2 : 0; p[20] = 1;
+  p[17] = fnHeld || ms < fnUntil ? 2 : 1; p[20] = +$("os").value; p[21] = winLock ? 1 : 0;
   send(0x35, p);
 }
 
@@ -405,6 +407,8 @@ $("wpm").oninput = () => { $("wpmOut").value = $("wpm").value + " WPM"; };
 $("sample").onclick = () => { sampleStats(); note("Filled in a made-up week. Look at the stats and daily goal pages."); };
 $("conn").onchange = () => { sendStatus(); $("conn").blur(); };
 $("batt").oninput = () => { $("battOut").value = $("batt").value + "%"; sendStatus(); };
+$("os").onchange = () => { sendStatus(); $("os").blur(); };
+$("winlock").onclick = () => { winLock = !winLock; $("winlock").setAttribute("aria-pressed", winLock); sendStatus(); };
 $("caps").onclick = () => setCaps(!caps);
 $("restart").onclick = () => { save(); start(saved()); note("Restarted. Stats and settings were put back, as after a real load."); };
 $("erase").onclick = () => {

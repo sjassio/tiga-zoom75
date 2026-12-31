@@ -445,6 +445,7 @@ restores them with the rest. The 1-hour figures start again after a reload.
 
 **Tiga Display** is a menu bar app (a keyboard icon at the top of the screen).
 It uses the same tools as the installer, so run the installer first.
+It needs a Mac with Apple Silicon (M1 or newer) and macOS 12 or newer.
 
 Get it from the [Releases](https://github.com/sjassio/tiga-zoom75/releases)
 page (`Tiga-Display.zip`), unzip it and move **Tiga Display** to your

@@ -287,6 +287,47 @@ def test(path):
     chip.mem[SECTOR + 100] ^= 1         # one wrong bit: not used
     assert Keyboard(path, chip).today == 0
 
+    # the page that is up: kept after 10 seconds without a key, and back after a power cycle
+    def show(k, page):
+        k.uc.mem_write(k.syms["g_page"], bytes([page]))
+
+    def shown(k):
+        return (k.uc.mem_read(k.syms["g_page"], 1)[0], k.uc.mem_read(k.syms["g_page_loaded"], 1)[0])
+    chip = Chip()
+    k = Keyboard(path, chip)
+    assert shown(k) == (0, 0)
+    k.tick(since_key=30_000)
+    assert chip.writes == 0             # still the clock
+    k.type(70)
+    show(k, 4)
+    k.tick(since_key=9_000)
+    assert chip.writes == 0             # only passed so far
+    k.tick(since_key=10_000)
+    k.tick(since_key=11_000)
+    assert chip.writes == 1
+    k = Keyboard(path, chip)
+    assert shown(k) == (4, 1) and k.today == 70
+    show(k, 2)                          # the settings are not a page to come back to
+    k.tick(since_key=20_000)
+    assert chip.writes == 1
+    k.type(80)
+    k.tick()
+    k = Keyboard(path, chip)
+    assert chip.writes == 2 and shown(k) == (4, 1) and k.today == 80
+    show(k, 0)                          # back to the clock counts as well
+    k.tick(since_key=10_000)
+    assert chip.writes == 3 and shown(Keyboard(path, chip)) == (0, 1)
+    chip.stuck = True                   # a chip that does not take it: gives up
+    show(k, 3)
+    for _ in range(9):
+        k.tick(since_key=10_000)
+    assert k.state == FAILED and chip.writes == 3
+
+    # a record of a build that did not keep the page: the clock, and the Mac may set one
+    chip = Chip()
+    chip.mem[SECTOR:SECTOR + PAGE] = b"TSAV" + head + struct.pack("<I", crc) + data
+    assert shown(Keyboard(path, chip)) == (0, 0)
+
     # Fn+Enter on "Load a new screen?": saved at once, before the Mac may load
     ASK = b"\x54\x01\x00\x01"
 
@@ -313,6 +354,12 @@ def test(path):
     assert chip.writes == 1
     k.tick(1)
     assert chip.writes == 2 and Keyboard(path, chip).today == 600
+
+    chip = Chip()                       # the page goes with it, however short it was up
+    k = asked(chip)
+    show(k, 5)
+    k.fn("guard_answer", 1)
+    assert open_(k) and shown(Keyboard(path, chip)) == (5, 1)
 
     # not for a no, a yes that came too soon, or when there is nothing new
     for yes, ms, today in ((0, 0, 500), (1, -900, 500), (1, 0, 0)):

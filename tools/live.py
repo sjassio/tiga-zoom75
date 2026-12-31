@@ -112,6 +112,13 @@ async def flash_is_newer(client, blob, syms):
     return found[0] != 0 and found >= ours
 
 
+async def page_from_flash(client, syms):
+    """Did the screen open the page it kept in its own flash? Not in older builds."""
+    if "g_page_loaded" not in syms:
+        return False
+    return (await read16(client, syms["g_page_loaded"][0]))[0] == 1
+
+
 async def bluetooth_notes(client, syms):
     """What the screen had to do to stay findable (g_ble_info, firmware/app/ble_keep.h)
     since it was loaded, as one line for the log. None for a build without it."""

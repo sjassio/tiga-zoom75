@@ -1,5 +1,6 @@
 #include "load_guard.h"
 #include "gfx_screen.h"     /* GfxForceFullRedraw */
+#include "common.h"         /* HID_* */
 #include "timer.h"          /* fr_millis */
 #include "stats.h"
 #include "stats_save.h"
@@ -130,6 +131,11 @@ static volatile u32 s_since;        /* when s_state began */
 static volatile u8  s_refused;      /* s_refused_ms is valid */
 static volatile u32 s_refused_ms;
 static volatile u32 s_heard_ms;     /* last message over the connection */
+
+static pin_entry_t s_typed;         /* the PIN so far; main loop only, like these */
+static u8  s_bad;                   /* wrong PINs for this question */
+static u8  s_blocked;               /* s_blocked_ms is valid */
+static u32 s_blocked_ms;
 
 #define REPLY_MAX 64u
 static u8  s_reply[REPLY_MAX];
@@ -288,6 +294,8 @@ int guard_poll(void)
     expire();
     if (!s_new) return 0;
     s_new = 0;
+    s_bad = s_blocked = 0;
+    lpin_clear(&s_typed);
     return s_state == ST_ASKING;
 }
 
@@ -316,6 +324,34 @@ void guard_answer(int yes)
     /* The save takes a moment: whoever asked may be gone by now, and then the yes
      * must not go to the next connection. */
     if (s_state == ST_ASKING) set_state(ST_OPEN);
+}
+
+void guard_enter(void) { if (!lpin_on()) guard_answer(1); }
+
+void guard_key(u8 code)
+{
+    if (s_state != ST_ASKING) return;
+    if (code == HID_ESC) { guard_answer(0); return; }
+    /* digits typed for something else when the question came up do not count */
+    if (!lpin_on() || fr_millis() - s_since < GUARD_SETTLE_MS) return;
+    if (!lpin_type(&s_typed, code) || s_typed.n < PIN_DIGITS) return;
+    int ok = lpin_matches(&s_typed);
+    lpin_clear(&s_typed);
+    if (ok) guard_answer(1);
+    else if (++s_bad >= PIN_TRIES) {
+        guard_answer(0);
+        s_blocked = 1;
+        s_blocked_ms = fr_millis();
+    }
+}
+
+const pin_entry_t *guard_typed(void) { return &s_typed; }
+int guard_tries_left(void)           { return PIN_TRIES - s_bad; }
+
+int guard_blocked(void)
+{
+    if (s_blocked && fr_millis() - s_blocked_ms >= GUARD_BLOCKED_MS) s_blocked = 0;
+    return s_blocked;
 }
 
 void guard_screen_off(void) { if (s_state == ST_ASKING) set_state(ST_SCREEN_OFF); }

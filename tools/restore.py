@@ -18,7 +18,7 @@ from bleak import BleakClient
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from display import find_display, take_board_arg  # noqa: E402
-from live import flash_is_newer, is_stats, redraw, require_running, stats_writes, symbols, write  # noqa: E402
+from live import flash_is_newer, is_stats, page_from_flash, redraw, require_running, stats_writes, symbols, write  # noqa: E402
 from tiga_paths import backup  # noqa: E402
 
 # name -> struct format; only plain settings (same list as set_var.py)
@@ -63,6 +63,8 @@ async def main(board):
         await asyncio.sleep(0.3)
         await require_running(client, syms)
         writes, stats = plan(line, syms)
+        if await page_from_flash(client, syms):      # newer than the backup's
+            writes = [w for w in writes if w[0] != syms["g_page"][0]]
         if stats and await flash_is_newer(client, stats, syms):
             print("the keyboard has its own, newer stats: kept those")
         elif stats:

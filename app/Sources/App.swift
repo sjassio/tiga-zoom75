@@ -333,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func reloadScreen(onlyIfStock: Bool) {
         guard !meleBusy else { lastResult = "Busy — try again in a moment"; return }
         meleBusy = true
-        lastResult = "Loading screen… (press Fn+Enter if the keyboard asks)"
+        lastResult = "Loading screen… (press Fn+Enter or type your PIN if the keyboard asks)"
         // Don't let advertising changes during the load retrigger auto-reload.
         presenceWatcher?.suppressUntil = Date().addingTimeInterval(150)
         // Settings may have been changed on the keyboard's own settings page:

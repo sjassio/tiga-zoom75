@@ -13,11 +13,14 @@
 #   bash install.sh --no-load  install only
 #   bash install.sh --check    install, then only read from the keyboard to see which
 #                              firmware fits it (nothing is loaded)
+#   bash install.sh --forget-pin  install, load, and switch off the PIN that the screen
+#                              asks for (switch the keyboard off and on first)
 #   bash install.sh --uninstall  remove that folder again
 #
 # The screen runs from the display's RAM only: switching the keyboard off and on
-# brings back the stock screen. Only the typing stats are kept in the display's
-# flash, in an empty part of it. Run "Load Tiga Screen" (or the Mac app) to load it again.
+# brings back the stock screen. Only the typing stats, the page and the PIN are kept in
+# the display's flash, in an empty part of it. Run "Load Tiga Screen" (or the Mac app) to
+# load it again.
 
 set -euo pipefail
 
@@ -159,6 +162,7 @@ cat >"$LOADER" <<'LOAD'
 # Loads the Tiga screen onto the keyboard. Double-click after switching the keyboard on.
 # Works out which keyboard is on and gives it its own firmware. With two on, it does both.
 # Asks once whether a keyboard it finds is yours; "--choose" forgets that answer.
+# "--forget-pin" also switches off the PIN the screen asks for.
 TIGA_HOME="$(cd "$(dirname "$0")" && pwd)"
 LOG="$HOME/Library/Logs/TigaDisplay/ble-runner.log"
 HISTORY="$HOME/Library/Logs/TigaDisplay/history.log"   # every run; $LOG has only the last
@@ -182,6 +186,16 @@ describe() {
 		zoomtkldyna) suffix="-$1"; title="Zoom TKL Dyna"
 		             builds=(meletricks-zoomtkldyna2.elf meletricks-zoomtkldyna.elf) ;;
 	esac
+}
+
+# What you type on the keyboard for its screen, such as the PIN, arrives here as well:
+# do not show it, and throw it away afterwards.
+typing_hide() { { stty -echo < /dev/tty; } 2>/dev/null && hidden=1; }
+typing_show() {
+	[ -n "${hidden:-}" ] || return 0
+	"$TIGA_HOME/venv/bin/python" -c 'import termios; termios.tcflush(open("/dev/tty"), termios.TCIFLUSH)' 2>/dev/null
+	{ stty echo < /dev/tty; } 2>/dev/null
+	hidden=""
 }
 
 # Show how far the upload is while the tool runs: it takes minutes, and the
@@ -220,8 +234,10 @@ load_board() {
 		: > "$LOG"
 		progress &
 		watcher=$!
+		typing_hide
 		tool tweakloader.py upload "${builds[@]}" --device "$address" \
-			--verify --loaded-copy "$loaded"
+			--verify --loaded-copy "$loaded" ${forget:+"$forget"}
+		typing_show
 		kill "$watcher" 2>/dev/null
 		wait "$watcher" 2>/dev/null
 		if grep -q "is LIVE" "$LOG"; then
@@ -247,7 +263,7 @@ load_board() {
 	return 1
 }
 
-trap 'kill $(jobs -p) 2>/dev/null' EXIT
+trap 'kill $(jobs -p) 2>/dev/null; typing_show' EXIT
 
 # confirm TITLE ADDRESS SIGNAL: is this the user's own keyboard?
 confirm() {
@@ -265,7 +281,9 @@ confirm() {
 	case "$answer" in y|Y|yes|Yes|YES) return 0 ;; *) return 1 ;; esac
 }
 
-mode="${1:-}"   # --choose or --check
+mode="${1:-}"   # --choose, --check or --forget-pin
+forget=""
+[ "$mode" != "--forget-pin" ] || forget="$mode"
 [ "$mode" != "--choose" ] || rm -f "$TIGA_HOME"/device.txt "$TIGA_HOME"/device-*.txt
 
 echo "Looking for your keyboard..."
@@ -358,4 +376,4 @@ if [ "${1:-}" = "--check" ]; then
 fi
 say "Now loading the screen onto the keyboard."
 echo "The first time, macOS asks whether \"Tiga BLE\" may use Bluetooth: click Allow."
-"$LOADER"
+if [ "${1:-}" = "--forget-pin" ]; then "$LOADER" --forget-pin; else "$LOADER"; fi

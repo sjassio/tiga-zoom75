@@ -1,8 +1,12 @@
 #include "stats_save.h"
 #include "stats.h"
 #include "timer.h"          /* fr_millis */
+#include "load_pin.h"
+#include "screens/extras.h" /* g_page */
+#include "screens/screen_neon.h"
 
 volatile save_info_t g_save_info __attribute__((used));
+volatile u8 g_page_loaded __attribute__((used));
 
 #ifndef SDK_EMU_BUILD       /* the emulator has no flash; see tools/emu/savetest.py */
 
@@ -20,7 +24,10 @@ typedef struct {
     u32 seq;                /* 1, 2, 3...: the highest is the newest */
     u32 len;                /* bytes of stats_t; fields are only added at its end */
     u32 crc;                /* over seq, len and data */
-    u8  data[SAVE_PAGE - 16u];
+    u8  data[SAVE_PAGE - 20u];
+    u16 load_pin;           /* lpin_raw(); 0 = none, or from a build that had none */
+    u8  _free;              /* 0 */
+    u8  screen_page;        /* g_page + 1; 0 = from a build that did not keep it */
 } record_t;
 
 _Static_assert(sizeof(record_t) == SAVE_PAGE, "a record is one flash page");
@@ -38,6 +45,8 @@ static u32 s_last_ms;       /* last save while typing, or the end of the last pa
 static u32 s_idle_key;      /* the last key before the pause that was already handled */
 static u32 s_fails;
 static u8  s_saved[sizeof(stats_t)];     /* what the newest record holds */
+static u16 s_saved_pin;
+static u8  s_saved_page;    /* and its page; the clock when there is none */
 
 /* ---- the only three places that touch flash ------------------------------ */
 
@@ -122,6 +131,13 @@ static int differs(const void *a, const void *b, u32 n)
     return 0;
 }
 
+/* The page to start on next time. The settings are only visited: then it stays
+ * the page that was saved before. */
+static u8 page_to_keep(void)
+{
+    return neon_on_settings_page() ? s_saved_page : g_page;
+}
+
 void stats_save_load(void)
 {
     u32 best = 0, best_slot = 0;
@@ -144,6 +160,12 @@ void stats_save_load(void)
     s_newest = best_slot;
     s_slot = (best_slot + 1u) % SLOTS;
     g_save_info.saves = best;
+    lpin_set_raw(s_rec.load_pin);
+    s_saved_pin = s_rec.load_pin;
+    if (s_rec.screen_page) {                        /* the clock screen checks the number */
+        g_page = s_saved_page = (u8)(s_rec.screen_page - 1u);
+        g_page_loaded = 1;
+    }
 
     stats_t st;
     memset(&st, 0, sizeof st);                      /* fields the record does not have yet */
@@ -175,19 +197,25 @@ static int find_page(void)
     return SAVE_FAILED;                             /* the erase did not work */
 }
 
+int stats_save_has_pin(void) { return s_saved_pin == lpin_raw(); }
+
 void stats_save_now(void)
 {
     if (g_save_info.state != SAVE_READY || g_stats.magic != STATS_MAGIC) return;
 
     memset(&s_rec, 0, sizeof s_rec);
     stats_copy(s_rec.data);
-    if (!differs(s_rec.data, s_saved, sizeof s_saved)) return;      /* nothing new */
+    u8 page = page_to_keep();
+    if (!differs(s_rec.data, s_saved, sizeof s_saved) && page == s_saved_page
+        && stats_save_has_pin()) return;            /* nothing new */
     u32 state = (u32)find_page();
     if (state != SAVE_READY) { g_save_info.state = state; return; }
 
     s_rec.magic = SAVE_MAGIC;
     s_rec.seq   = g_save_info.saves + 1u;
     s_rec.len   = sizeof(stats_t);
+    s_rec.screen_page = (u8)(page + 1u);
+    s_rec.load_pin = lpin_raw();
     s_rec.crc   = crc_of(&s_rec);
     page_write(s_slot, &s_rec);
     page_read(s_slot, &s_check);
@@ -200,6 +228,8 @@ void stats_save_now(void)
     s_slot = (s_slot + 1u) % SLOTS;
     g_save_info.saves = s_rec.seq;
     memcpy(s_saved, s_rec.data, sizeof s_saved);
+    s_saved_page = page;
+    s_saved_pin = s_rec.load_pin;
 }
 
 void stats_save_tick(u32 last_key_ms)
@@ -209,6 +239,8 @@ void stats_save_tick(u32 last_key_ms)
         s_last_ms = now;
         if (last_key_ms == s_idle_key) return;      /* once per pause */
         s_idle_key = last_key_ms;
+    } else if (quiet >= SAVE_PAGE_MS && page_to_keep() != s_saved_page) {
+        s_last_ms = now;                            /* on another page, and staying there */
     } else {
         if (now - s_last_ms < SAVE_EVERY_MS || quiet < SAVE_QUIET_MS) return;
         s_last_ms = now;
@@ -218,6 +250,7 @@ void stats_save_tick(u32 last_key_ms)
 
 #else
 void stats_save_load(void) { }
+int  stats_save_has_pin(void) { return 1; }
 void stats_save_now(void) { }
 void stats_save_tick(u32 last_key_ms) { (void)last_key_ms; }
 #endif
